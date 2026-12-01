@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Mario Collections // Live Storefront — Buy or Rent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="shop.css">
+</head>
+<body>
+  <div class="african-pattern-strip" aria-hidden="true"></div>
+
+  <!-- Top Navigation -->
+  <header class="shop-nav">
+    <div class="nav-inner">
+      <nav class="nav-left">
+        <button type="button" class="nav-cat-link is-active" data-cat="All Products">Shop all</button>
+        <button type="button" class="nav-cat-link" data-cat="Suits">Suits</button>
+        <button type="button" class="nav-cat-link" data-cat="Gowns">Gowns</button>
+        <button type="button" class="nav-cat-link" data-cat="Male Traditional">Male Traditional</button>
+        <button type="button" class="nav-cat-link" data-cat="Shoes">Shoes</button>
+      </nav>
+
+      <a href="index.html" class="nav-logo">
+        <img src="assets/mario-logo.png" alt="Mario Collections">
+      </a>
+
+      <div class="nav-right">
+        <div class="search-box">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" id="shop-search" placeholder="Search outfits...">
+        </div>
+        <a href="admin.html" class="admin-switch-btn">Admin Portal</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Shop Header & Category Filter Strip -->
+  <section class="shop-hero-bar">
+    <div class="shop-container">
+      <div class="shop-header-flex">
+        <div>
+          <span class="shop-eyebrow">MARIO COLLECTIONS • BABCOCK CAMPUS & BESPOKE</span>
+          <h1 class="shop-title">The Collection</h1>
+          <p class="shop-count" id="shop-count-label">Loading live inventory...</p>
+        </div>
+
+        <div class="mode-toggle-group" id="mode-toggle-group">
+          <button type="button" class="mode-btn is-active" data-mode="all">All Listings</button>
+          <button type="button" class="mode-btn" data-mode="buy_only">Buy Only</button>
+          <button type="button" class="mode-btn" data-mode="rent">Rentals</button>
+        </div>
+      </div>
+
+      <!-- Exact 8 Category Tabs -->
+      <div class="category-tabs-bar" id="category-tabs">
+        <button type="button" class="cat-tab is-active" data-cat="All Products">All Products</button>
+        <button type="button" class="cat-tab" data-cat="Suits">Suits</button>
+        <button type="button" class="cat-tab" data-cat="Gowns">Gowns</button>
+        <button type="button" class="cat-tab" data-cat="Male Traditional">Male Traditional</button>
+        <button type="button" class="cat-tab" data-cat="Female Traditional">Female Traditional</button>
+        <button type="button" class="cat-tab" data-cat="Shoes">Shoes</button>
+        <button type="button" class="cat-tab" data-cat="Accessories">Accessories</button>
+        <button type="button" class="cat-tab" data-cat="Fans">Fans</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Live 3-Column Product Grid -->
+  <main class="shop-container">
+    <div class="product-grid" id="shop-product-grid"></div>
+  </main>
+
+  <!-- SLIDE-OVER PRODUCT, RENTAL/BUY DISCLOSURE, REVIEWS & BABCOCK CHECKOUT DRAWER -->
+  <aside class="drawer-overlay" id="booking-drawer" aria-hidden="true">
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+    <div class="drawer-sheet" role="dialog" aria-modal="true">
+      <div class="drawer-head">
+        <div>
+          <span class="drawer-eyebrow" id="dr-category">SUITS</span>
+          <h2 class="drawer-title" id="dr-title">Outfit Title</h2>
+        </div>
+        <button type="button" class="drawer-close" id="btn-close-drawer">✕</button>
+      </div>
+
+      <div class="drawer-scroll-body">
+        <div class="drawer-product-preview">
+          <img id="dr-image" src="" alt="Product">
+          <div>
+            <div id="dr-disclosure-pill" style="display:inline-block; font-size:0.66rem; font-weight:700; padding:0.2rem 0.55rem; border-radius:2px; background:#2c0813; color:#fff; letter-spacing:0.05em; margin-bottom:0.45rem;">BUY OR RENT</div>
+            <p class="dr-desc" id="dr-desc"></p>
+            <div class="dr-mode-switch" id="dr-mode-switch">
+              <button type="button" class="dr-mode-tab is-active" id="dr-btn-rent">Rent</button>
+              <button type="button" class="dr-mode-tab" id="dr-btn-buy">Buy Outright</button>
+            </div>
+            <div class="dr-size-row">
+              <span class="dr-label">SELECT SIZE:</span>
+              <div class="dr-size-chips" id="dr-size-chips"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Transparent Price & Deposit Disclosure -->
+        <div class="dr-price-summary">
+          <div class="dr-price-line">
+            <span id="dr-price-label">Rental Fee</span>
+            <strong id="dr-base-price">₦0</strong>
+          </div>
+          <div class="dr-price-line" id="dr-deposit-row">
+            <span>Refundable Security Deposit <em style="font-size:0.7rem; color:#756e64;">(returned within 24h)</em></span>
+            <strong id="dr-deposit-price">₦0</strong>
+          </div>
+          <div class="dr-price-line total">
+            <span>TOTAL TO TRANSFER</span>
+            <strong id="dr-total-price">₦0</strong>
+          </div>
+        </div>
+
+        <!-- Step 1: Direct Bank Transfer -->
+        <div class="bank-box">
+          <div class="step-label">STEP 1: DIRECT BANK TRANSFER (NO PAYSTACK FEES)</div>
+          <div class="bank-row">
+            <div>
+              <strong>Access Bank</strong> • Mario Collections<br>
+              <span class="acct-num" id="shop-acct-num">1426460511</span>
+            </div>
+            <button type="button" class="btn-copy" id="shop-copy-acct">COPY ACCT</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Babcock Booking & Receipt Form -->
+        <form id="shop-babcock-form" class="babcock-form">
+          <div class="step-label" id="sf-form-heading">STEP 2: BABCOCK RENTAL & RECEIPT FORM</div>
+
+          <input type="text" id="sf-name" placeholder="Full Name (e.g. Tunde Adeleke)" required>
+          <div class="form-row-2">
+            <input type="email" id="sf-email" placeholder="Email Address" required>
+            <input type="tel" id="sf-phone" placeholder="WhatsApp Phone" required>
+          </div>
+          <div class="form-row-2">
+            <select id="sf-hall" required>
+              <option value="">Select Babcock Hall...</option>
+              <option value="Nelson Mandela Hall">Nelson Mandela Hall</option>
+              <option value="Queen Esther Hall">Queen Esther Hall</option>
+              <option value="Platinum Hall">Platinum Hall</option>
+              <option value="Neal Wilson Hall">Neal Wilson Hall</option>
+              <option value="Havilah Gold Hall">Havilah Gold Hall</option>
+              <option value="Topaz Hall">Topaz Hall</option>
+              <option value="Diamond Hall">Diamond Hall</option>
+              <option value="Crystal Hall">Crystal Hall</option>
+              <option value="Ilishan / Off-Campus Gate">Ilishan / Off-Campus Gate</option>
+            </select>
+            <input type="text" id="sf-room" placeholder="Room # (e.g. B214)" required>
+          </div>
+          <div class="form-row-2" id="sf-dates-row">
+            <div>
+              <label class="date-lbl">RENT DATE</label>
+              <input type="date" id="sf-rent-date">
+            </div>
+            <div>
+              <label class="date-lbl">RETURN DATE</label>
+              <input type="date" id="sf-return-date">
+            </div>
+          </div>
+
+          <div class="receipt-drop">
+            <label>UPLOAD BANK TRANSFER RECEIPT (IMAGE / PDF)</label>
+            <input type="file" id="sf-receipt" accept="image/*,.pdf">
+          </div>
+
+          <button type="submit" class="btn-submit-order" id="sf-submit-btn">
+            SUBMIT BOOKING & SEND RECEIPT TO MARIO
+          </button>
+        </form>
+
+        <div id="sf-success-box" class="success-box" style="display:none;"></div>
+
+        <!-- VERIFIED CUSTOMER REVIEWS SECTION -->
+        <div style="margin-top:1.5rem; padding-top:1.25rem; border-top:1px solid #dfd7c5;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+            <strong style="font-family:var(--font-serif); font-size:1.05rem; color:#2c0813;" id="dr-reviews-heading">Customer Reviews</strong>
+            <span style="font-size:0.74rem; color:#756e64;" id="dr-reviews-avg"></span>
+          </div>
+
+          <div id="dr-reviews-list" style="display:flex; flex-direction:column; gap:0.6rem; margin-bottom:1rem;"></div>
+
+          <form id="dr-review-form" style="background:#fff; border:1px solid #dfd7c5; padding:0.85rem; border-radius:3px; display:flex; flex-direction:column; gap:0.5rem;">
+            <div class="step-label" style="margin-bottom:0;">LEAVE A VERIFIED REVIEW</div>
+            <div class="form-row-2">
+              <input type="text" id="rv-name" placeholder="Your Name" required style="padding:0.45rem 0.6rem; border:1px solid #dfd7c5; font-size:0.78rem;">
+              <select id="rv-rating" style="padding:0.45rem 0.6rem; border:1px solid #dfd7c5; font-size:0.78rem; background:#fff;">
+                <option value="5">★★★★★ (5/5)</option>
+                <option value="4">★★★★☆ (4/5)</option>
+                <option value="3">★★★☆☆ (3/5)</option>
+                <option value="2">★★☆☆☆ (2/5)</option>
+                <option value="1">★☆☆☆☆ (1/5)</option>
+              </select>
+            </div>
+            <input type="text" id="rv-hall" placeholder="Babcock Hall (e.g. Platinum Hall)" style="padding:0.45rem 0.6rem; border:1px solid #dfd7c5; font-size:0.78rem;">
+            <textarea id="rv-comment" rows="2" placeholder="How was the fit, fabric quality, or delivery?" required style="padding:0.45rem 0.6rem; border:1px solid #dfd7c5; font-size:0.78rem; font-family:inherit;"></textarea>
+            <button type="submit" id="rv-submit-btn" style="background:#2c0813; color:#fff; padding:0.5rem; font-size:0.74rem; font-weight:600; border-radius:2px;">POST REVIEW</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <script src="shop.js"></script>
+</body>
+</html>

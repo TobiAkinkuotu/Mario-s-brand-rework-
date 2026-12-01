@@ -1,0 +1,14 @@
+# Local SQLite database & test uploads
+mario_collections.db
+mario_collections.db-journal
+uploads/*
+!uploads/.gitkeep
+
+# Python cache
+__pycache__/
+*.pyc
+.venv/
+
+# Vercel & OS
+.vercel/
+.DS_Store

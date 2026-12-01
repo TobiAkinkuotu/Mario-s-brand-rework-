@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Mario Collections // Secure Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+  <div class="admin-shell" id="admin-shell">
+
+    <!-- Collapsible Left Sidebar (Clean & Focused: No Remotion or extra 3D clutter) -->
+    <aside class="admin-sidebar" id="admin-sidebar">
+      <div class="sidebar-top">
+        <a href="#dashboard" class="sidebar-brand" id="sidebar-brand-link">
+          <img src="assets/mario-logo.png" alt="Mario Collections" class="sidebar-logo-img">
+          <span class="sidebar-brand-text">Mario Admin</span>
+        </a>
+        <button type="button" class="sidebar-collapse-btn" id="btn-toggle-sidebar" title="Collapse Sidebar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-group-label">ADMIN OPERATIONS</div>
+
+        <button type="button" class="side-link is-active" data-tab="dashboard">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span class="link-label">Dashboard</span>
+        </button>
+
+        <button type="button" class="side-link" data-tab="orders">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span class="link-label">Babcock Orders</span>
+          <span class="side-badge" id="badge-pending-orders">0</span>
+        </button>
+
+        <button type="button" class="side-link" data-tab="inventory">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          <span class="link-label">Outfit Stock & Prices</span>
+          <span class="side-badge neutral" id="badge-total-stock">0</span>
+        </button>
+
+        <button type="button" class="side-link" data-tab="uploader">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          <span class="link-label">Upload Outfit (Blog)</span>
+        </button>
+
+        <div class="nav-group-label" style="margin-top:0.85rem;">LIVE TESTING</div>
+
+        <a href="index.html" class="side-link">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+          <span class="link-label">Open Live Shop</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" class="side-link signout-btn" id="btn-open-logout">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span class="link-label">Sign Out</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="admin-content-col">
+      <header class="admin-header">
+        <div class="header-left">
+          <button type="button" class="mobile-menu-btn" id="btn-mobile-sidebar" aria-label="Menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="breadcrumb-title" id="header-page-title">Dashboard Overview</div>
+        </div>
+
+        <div class="header-right">
+          <span class="bank-mode-pill"><span class="dot"></span> SQLite API Live</span>
+          <a href="index.html" class="btn-outline" style="text-decoration:none;">View Live Shop →</a>
+          <div class="admin-user-pill">
+            <div class="user-avatar">M</div>
+            <div class="user-meta">
+              <strong>Mario</strong>
+              <span>Babcock Ops</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="admin-main-scroll">
+
+        <!-- PANEL 0: DASHBOARD OVERVIEW -->
+        <section class="tab-panel is-active" id="panel-dashboard">
+          <div class="page-intro">
+            <h1 class="page-h1">Dashboard Overview</h1>
+            <p class="page-sub">Live database status for Mario Collections Babcock rentals and shop inventory.</p>
+          </div>
+
+          <div class="lb-stats-grid">
+            <div class="lb-stat-card">
+              <div class="lb-stat-top">
+                <div class="lb-icon-box amber">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </div>
+                <span class="lb-trend positive">Action Needed</span>
+              </div>
+              <h3 class="lb-stat-val" id="dash-awaiting">0</h3>
+              <p class="lb-stat-label">Awaiting Bank Confirmation</p>
+            </div>
+
+            <div class="lb-stat-card">
+              <div class="lb-stat-top">
+                <div class="lb-icon-box blue">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+                </div>
+                <span class="lb-trend positive">Babcock</span>
+              </div>
+              <h3 class="lb-stat-val" id="dash-dispatched">0</h3>
+              <p class="lb-stat-label">Active Campus Rentals</p>
+            </div>
+
+            <div class="lb-stat-card">
+              <div class="lb-stat-top">
+                <div class="lb-icon-box burgundy">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                </div>
+                <span class="lb-trend neutral" id="dash-instock-pill">In Stock</span>
+              </div>
+              <h3 class="lb-stat-val" id="dash-catalog-count">0</h3>
+              <p class="lb-stat-label">Live Shop Products</p>
+            </div>
+
+            <div class="lb-stat-card">
+              <div class="lb-stat-top">
+                <div class="lb-icon-box green">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                </div>
+                <span class="lb-trend positive">0% Fee</span>
+              </div>
+              <h3 class="lb-stat-val" id="dash-revenue">₦0</h3>
+              <p class="lb-stat-label">Logged Bank Transfers</p>
+            </div>
+          </div>
+
+          <div class="dash-quick-grid">
+            <div class="lb-card">
+              <div class="lb-card-header">
+                <h3>Recent Babcock Orders</h3>
+                <button type="button" class="link-btn" id="dash-view-all-orders">View all →</button>
+              </div>
+              <div id="dash-recent-orders-list" class="dash-mini-list"></div>
+            </div>
+
+            <div class="lb-card">
+              <div class="lb-card-header">
+                <h3>Quick Actions</h3>
+              </div>
+              <div class="quick-actions-stack">
+                <button type="button" class="quick-action-btn" id="qa-upload">
+                  <span class="qa-icon">+</span>
+                  <div>
+                    <strong>Upload New Outfit</strong>
+                    <span>Publishes straight to the live Shop page</span>
+                  </div>
+                </button>
+                <button type="button" class="quick-action-btn" id="qa-stock">
+                  <span class="qa-icon">📦</span>
+                  <div>
+                    <strong>Manage Stock & Prices</strong>
+                    <span>Flip items In Stock / Out of Stock in real time</span>
+                  </div>
+                </button>
+                <a href="index.html" class="quick-action-btn" style="text-decoration:none;">
+                  <span class="qa-icon">🛍️</span>
+                  <div>
+                    <strong>Open Reworked Live Shop</strong>
+                    <span>Test live catalog & Babcock rental checkout</span>
+                  </div>
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 1: INCOMING BABCOCK ORDERS -->
+        <section class="tab-panel" id="panel-orders">
+          <div class="panel-toolbar">
+            <div>
+              <h1 class="page-h1">Babcock Orders & Receipts</h1>
+              <p class="page-sub">Live orders saved in SQLite from the Shop's Babcock Rental Form.</p>
+            </div>
+            <div class="filter-pills" id="order-filters">
+              <button type="button" class="f-pill is-active" data-status="all">All Orders</button>
+              <button type="button" class="f-pill" data-status="Awaiting Bank Confirmation">Awaiting Confirmation</button>
+              <button type="button" class="f-pill" data-status="Approved / Dispatched">Approved / Dispatched</button>
+              <button type="button" class="f-pill" data-status="Returned">Returned</button>
+            </div>
+          </div>
+
+          <div class="orders-feed" id="orders-feed-container"></div>
+        </section>
+
+        <!-- PANEL 2: INVENTORY & STOCK MANAGER -->
+        <section class="tab-panel" id="panel-inventory">
+          <div class="panel-toolbar">
+            <div>
+              <h1 class="page-h1">Outfit Stock & Price Tagging</h1>
+              <p class="page-sub">Changes save immediately to SQLite and reflect live on the Shop page.</p>
+            </div>
+            <div class="inventory-controls">
+              <input type="search" id="inv-search" class="search-input" placeholder="Search outfit or category...">
+              <button type="button" class="btn-primary" id="btn-go-upload">+ Upload Outfit</button>
+            </div>
+          </div>
+
+          <div class="lb-card" style="padding:0; overflow:hidden;">
+            <div class="table-scroll">
+              <table class="inv-table">
+                <thead>
+                  <tr>
+                    <th>Outfit / Item</th>
+                    <th>Category</th>
+                    <th>Buy Price</th>
+                    <th>Rent Price</th>
+                    <th>Deposit</th>
+                    <th>Stock Qty</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="inventory-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 3: BLOG-STYLE OUTFIT UPLOADER -->
+        <section class="tab-panel" id="panel-uploader">
+          <div class="panel-toolbar">
+            <div>
+              <h1 class="page-h1">Upload New Outfit</h1>
+              <p class="page-sub">Uploads real photo to server and publishes directly to the Live Shop catalog.</p>
+            </div>
+            <div class="composer-top-actions">
+              <button type="button" class="btn-outline" id="btn-save-draft">Save as Out of Stock</button>
+              <button type="button" class="btn-primary" id="btn-publish-outfit">Publish Live to Shop</button>
+            </div>
+          </div>
+
+          <form id="outfit-composer-form" class="composer-grid">
+            <div class="composer-main">
+              <div class="lb-card">
+                <label class="field-label">COVER PHOTO (SAVED TO SERVER)</label>
+                <div class="cover-dropzone" id="cover-dropzone">
+                  <input type="file" id="comp-image-input" accept="image/*" hidden>
+                  <div class="dropzone-placeholder" id="dropzone-placeholder">
+                    <span class="upload-icon">📷</span>
+                    <strong>Tap or drag outfit photo here</strong>
+                    <span>Uploads directly to backend /uploads/ storage</span>
+                  </div>
+                  <img id="comp-image-preview" class="cover-preview-img" style="display:none;" alt="Preview">
+                  <button type="button" class="btn-remove-cover" id="btn-remove-cover" style="display:none;">✕ Change Photo</button>
+                </div>
+              </div>
+
+              <div class="lb-card">
+                <label class="field-label" for="comp-title">OUTFIT / ITEM TITLE</label>
+                <input type="text" id="comp-title" class="title-input" placeholder="e.g. Royal Burgundy 3-Piece Agbada & Cap" required>
+
+                <label class="field-label" for="comp-desc" style="margin-top:1.15rem;">FABRIC NOTES & DESCRIPTION</label>
+                <textarea id="comp-desc" class="body-textarea" rows="5" placeholder="Write authentic fabric & styling details for Babcock students and clients..." required></textarea>
+              </div>
+            </div>
+
+            <div class="composer-sidebar">
+              <div class="lb-card">
+                <h3 class="sidebar-heading">Category & Smart Sizing</h3>
+                <label class="field-label" for="comp-category">CATEGORY</label>
+                <select id="comp-category" class="select-input">
+                  <option value="Suits">Suits</option>
+                  <option value="Male Traditional">Male Traditional</option>
+                  <option value="Female Traditional">Female Traditional</option>
+                  <option value="Gowns">Gowns</option>
+                  <option value="Shoes">Shoes</option>
+                  <option value="Accessories">Accessories</option>
+                  <option value="Fans">Fans</option>
+                </select>
+
+                <div id="size-matrix-box" style="margin-top:1rem;">
+                  <label class="field-label">AVAILABLE SIZES</label>
+                  <div class="size-chips-wrap" id="comp-size-chips">
+                    <label class="chip-check"><input type="checkbox" value="48-50"><span>48–50</span></label>
+                    <label class="chip-check"><input type="checkbox" value="50-52" checked><span>50–52</span></label>
+                    <label class="chip-check"><input type="checkbox" value="52-54"><span>52–54</span></label>
+                    <label class="chip-check"><input type="checkbox" value="XL"><span>XL</span></label>
+                  </div>
+                  <p class="smart-rule-note" id="category-rule-note">Suits & Traditional wear display bespoke chest/waist sizing.</p>
+                </div>
+              </div>
+
+              <div class="lb-card">
+                <h3 class="sidebar-heading">Listing Type & Price Tagging (₦ NGN)</h3>
+                <div class="price-input-group">
+                  <label class="field-label" for="comp-listing-type">DISCLOSURE MODE ON STOREFRONT</label>
+                  <select id="comp-listing-type" class="select-input">
+                    <option value="both">Buy & Rent (Both Options)</option>
+                    <option value="buy_only">Buy Only (No Rental)</option>
+                    <option value="rent_only">Rent Only (Babcock Event Rental)</option>
+                  </select>
+                </div>
+                <div class="price-input-group" id="group-buy-price">
+                  <label class="field-label" for="comp-buy-price">BUY PRICE (OUTRIGHT)</label>
+                  <input type="number" id="comp-buy-price" class="text-input" value="65000" min="0" step="500">
+                </div>
+                <div class="price-input-group" id="group-rent-price">
+                  <label class="field-label" for="comp-rent-price">BABCOCK RENT PRICE</label>
+                  <input type="number" id="comp-rent-price" class="text-input" value="16000" min="0" step="500">
+                </div>
+                <div class="price-input-group" id="group-deposit">
+                  <label class="field-label" for="comp-deposit">REFUNDABLE SECURITY DEPOSIT</label>
+                  <input type="number" id="comp-deposit" class="text-input" value="20000" min="0" step="500">
+                </div>
+              </div>
+
+              <div class="lb-card">
+                <h3 class="sidebar-heading">Stock Availability</h3>
+                <div class="stock-toggle-row">
+                  <div>
+                    <strong style="font-size:0.82rem; color:#2c0813; display:block;">Status on Live Shop</strong>
+                    <span style="font-size:0.72rem; color:#6b7280;" id="comp-stock-label">In Stock (Ready for Booking)</span>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="comp-in-stock" checked>
+                    <span class="slider-round"></span>
+                  </label>
+                </div>
+                <div class="price-input-group" style="margin-top:0.85rem; margin-bottom:0;">
+                  <label class="field-label" for="comp-qty">UNITS IN STOCK</label>
+                  <input type="number" id="comp-qty" class="text-input" value="3" min="0" max="50">
+                </div>
+              </div>
+            </div>
+          </form>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- RECEIPT VIEWER MODAL -->
+  <div class="modal-backdrop" id="receipt-modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-order-title">Transfer Receipt Preview</h3>
+        <button type="button" class="modal-close" id="btn-close-modal">✕</button>
+      </div>
+      <div class="modal-body" id="modal-receipt-body"></div>
+    </div>
+  </div>
+
+  <!-- QUICK PRICE EDIT MODAL -->
+  <div class="modal-backdrop" id="price-modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-box" style="max-width:420px;">
+      <div class="modal-header">
+        <h3 id="price-modal-title">Update Price Tags</h3>
+        <button type="button" class="modal-close" id="btn-close-price-modal">✕</button>
+      </div>
+      <form id="quick-price-form" class="modal-body">
+        <input type="hidden" id="edit-item-id">
+        <div class="price-input-group">
+          <label class="field-label">BUY PRICE (₦)</label>
+          <input type="number" id="edit-buy" class="text-input" required>
+        </div>
+        <div class="price-input-group">
+          <label class="field-label">BABCOCK RENT PRICE (₦)</label>
+          <input type="number" id="edit-rent" class="text-input" required>
+        </div>
+        <div class="price-input-group">
+          <label class="field-label">SECURITY DEPOSIT (₦)</label>
+          <input type="number" id="edit-deposit" class="text-input" required>
+        </div>
+        <button type="submit" class="btn-primary" style="width:100%; margin-top:0.5rem;">Save Updated Prices</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- LOGOUT CONFIRMATION DIALOG -->
+  <div class="modal-backdrop" id="logout-modal" role="alertdialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-box" style="max-width:400px;">
+      <div class="modal-header">
+        <h3>Are you sure you want to sign out?</h3>
+        <button type="button" class="modal-close" id="btn-close-logout">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:0.84rem; color:#4b5563; margin-bottom:1.25rem;">
+          You will be returned to the public Mario Collections Live Shop.
+        </p>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+          <button type="button" class="btn-outline" id="btn-cancel-logout">Cancel</button>
+          <a href="index.html" class="btn-danger" style="text-decoration:none;">Sign Out</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="admin.js"></script>
+</body>
+</html>
