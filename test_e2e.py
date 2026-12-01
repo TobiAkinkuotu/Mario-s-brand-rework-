@@ -108,27 +108,49 @@ def run_suite():
         assert matched and matched["reviewCount"] == 1 and matched["avgRating"] == 5.0
         print(f"[PASS] 5. Customer Review Posted & Aggregated on Live Storefront (★ {matched['avgRating']}, {matched['reviewCount']} review)")
 
-        # 6. Submit Babcock Rental Order & Approve in Admin
+        # 6. Submit Babcock Investment Group Rental Contract & Counter-Sign in Admin
         status, order = req("POST", "/api/orders", {
-            "customerName": "Seyi Ogun",
-            "email": "seyi@student.babcock.edu.ng",
-            "phone": "+2348011122233",
-            "hall": "Nelson Mandela Hall",
-            "room": "A204",
+            "customerName": "Testimony Osamudiamen",
+            "course": "Business Admin",
+            "department": "BUSAD",
+            "matricNumber": "23/2807",
+            "email": "testimony@student.babcock.edu.ng",
+            "phone": "+2348077825595",
+            "hall": "Bethel Hall",
+            "room": "B13",
+            "dateOfRental": "2026-12-01",
             "rentDate": "2026-12-11",
-            "returnDate": "2026-12-13",
+            "returnDate": "2026-12-14",
             "outfit": f"{rent_prod['title']} (50-52)",
             "productId": rent_prod["id"],
             "mode": "rent",
+            "amountPaid": 35000,
+            "cautionFeePaid": 20000,
             "total": 55000,
+            "refundBankName": "OPay",
+            "refundAccountNumber": "8077825595",
+            "refundAccountName": "Testimony Osamudiamen",
+            "termsAccepted": True,
+            "customerSignature": TINY_PNG_B64,
             "receiptUrl": uploaded_file
         })
         assert status == 201 and order["status"] == "Awaiting Bank Confirmation"
+        assert order["matricNumber"] == "23/2807" and order["hall"] == "Bethel Hall"
+        assert order["cautionFeePaid"] == 20000 and order["refundBankName"] == "OPay"
         created_orders.append(order["id"])
 
-        status, updated_order = req("PATCH", f"/api/orders/{order['id']}", {"status": "Approved / Dispatched"})
-        assert status == 200 and updated_order["status"] == "Approved / Dispatched"
-        print(f"[PASS] 6. Babcock Rental Order Logged & Approved in Admin ({order['id']})")
+        status, signed_order = req("PATCH", f"/api/orders/{order['id']}", {
+            "status": "Approved / Dispatched",
+            "managerSigned": True
+        })
+        assert status == 200 and signed_order["managerSigned"] is True
+
+        status, refunded_order = req("PATCH", f"/api/orders/{order['id']}", {
+            "status": "Returned",
+            "cautionStatus": "Refunded"
+        })
+        assert status == 200 and refunded_order["cautionStatus"] == "Refunded"
+        print(f"[PASS] 6. Babcock Contract Signed, Counter-Signed & Caution Fee Refunded ({order['id']})")
 
     finally:
         # 7. Cleanup test data

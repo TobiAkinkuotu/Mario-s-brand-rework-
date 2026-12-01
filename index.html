@@ -102,14 +102,14 @@
           </div>
         </div>
 
-        <!-- Transparent Price & Deposit Disclosure -->
+        <!-- Transparent Price & Caution Fee Disclosure -->
         <div class="dr-price-summary">
           <div class="dr-price-line">
             <span id="dr-price-label">Rental Fee</span>
             <strong id="dr-base-price">₦0</strong>
           </div>
           <div class="dr-price-line" id="dr-deposit-row">
-            <span>Refundable Security Deposit <em style="font-size:0.7rem; color:#756e64;">(returned within 24h)</em></span>
+            <span>Caution Fee <em style="font-size:0.7rem; color:#756e64;">(refunded within 24hrs of return)</em></span>
             <strong id="dr-deposit-price">₦0</strong>
           </div>
           <div class="dr-price-line total">
@@ -130,18 +130,25 @@
           </div>
         </div>
 
-        <!-- Step 2: Babcock Booking & Receipt Form -->
+        <!-- Step 2: Official Mario Collections × Babcock Investment Group Rental Agreement -->
         <form id="shop-babcock-form" class="babcock-form">
-          <div class="step-label" id="sf-form-heading">STEP 2: BABCOCK RENTAL & RECEIPT FORM</div>
+          <div class="step-label" id="sf-form-heading">STEP 2: MARIO COLLECTIONS × BABCOCK INVESTMENT GROUP RENTAL AGREEMENT</div>
 
-          <input type="text" id="sf-name" placeholder="Full Name (e.g. Tunde Adeleke)" required>
+          <input type="text" id="sf-name" placeholder="Full Name (e.g. Testimony Osamudiamen)" required>
           <div class="form-row-2">
-            <input type="email" id="sf-email" placeholder="Email Address" required>
+            <input type="text" id="sf-course" placeholder="Course (e.g. Business Admin)" required>
+            <input type="text" id="sf-dept" placeholder="Department (e.g. BUSAD)" required>
+          </div>
+          <div class="form-row-2">
+            <input type="text" id="sf-matric" placeholder="Matric Number (e.g. 23/2807)" required>
             <input type="tel" id="sf-phone" placeholder="WhatsApp Phone" required>
           </div>
+          <input type="email" id="sf-email" placeholder="Email Address (for digital receipt)" required>
+
           <div class="form-row-2">
             <select id="sf-hall" required>
               <option value="">Select Babcock Hall...</option>
+              <option value="Bethel Hall">Bethel Hall</option>
               <option value="Nelson Mandela Hall">Nelson Mandela Hall</option>
               <option value="Queen Esther Hall">Queen Esther Hall</option>
               <option value="Platinum Hall">Platinum Hall</option>
@@ -152,17 +159,28 @@
               <option value="Crystal Hall">Crystal Hall</option>
               <option value="Ilishan / Off-Campus Gate">Ilishan / Off-Campus Gate</option>
             </select>
-            <input type="text" id="sf-room" placeholder="Room # (e.g. B214)" required>
+            <input type="text" id="sf-room" placeholder="Room # (e.g. B13)" required>
           </div>
+
           <div class="form-row-2" id="sf-dates-row">
             <div>
-              <label class="date-lbl">RENT DATE</label>
+              <label class="date-lbl">DATE OF USE (EVENT DATE)</label>
               <input type="date" id="sf-rent-date">
             </div>
             <div>
-              <label class="date-lbl">RETURN DATE</label>
-              <input type="date" id="sf-return-date">
+              <label class="date-lbl">EXPECTED RETURN (+3 DAYS)</label>
+              <input type="date" id="sf-return-date" readonly style="background:#f5eedf; color:#2c0813; font-weight:600;">
             </div>
+          </div>
+
+          <!-- Student Refund Bank Details (For 24h Caution Fee Refund) -->
+          <div id="sf-refund-bank-box" style="background:#fff; border:1px solid #dfd7c5; padding:0.7rem; border-radius:3px; display:flex; flex-direction:column; gap:0.45rem;">
+            <div class="step-label" style="margin-bottom:0;">YOUR BANK DETAILS (FOR 24H CAUTION FEE REFUND)</div>
+            <div class="form-row-2">
+              <input type="text" id="sf-refund-bank" placeholder="Bank Name (e.g. OPay / GTB)">
+              <input type="text" id="sf-refund-acct" placeholder="Account Number">
+            </div>
+            <input type="text" id="sf-refund-name" placeholder="Account Name">
           </div>
 
           <div class="receipt-drop">
@@ -170,8 +188,36 @@
             <input type="file" id="sf-receipt" accept="image/*,.pdf">
           </div>
 
+          <!-- Official 8 Terms & Conditions -->
+          <div id="sf-terms-box" style="background:#fff; border:1px solid #dfd7c5; padding:0.75rem; border-radius:3px;">
+            <div class="step-label" style="margin-bottom:0.35rem;">OFFICIAL TERMS & CONDITIONS (BABCOCK INVESTMENT GROUP)</div>
+            <ol style="font-size:0.72rem; color:#474139; padding-left:1.15rem; line-height:1.45; max-height:130px; overflow-y:auto; margin-bottom:0.55rem;">
+              <li>The rented item is to be returned within <strong>3 days</strong> after the day of use.</li>
+              <li><strong>Caution fee</strong> would be refunded within <strong>24hrs</strong> of return of the rented item.</li>
+              <li>Any rented item not returned after <strong>3 working days</strong> would mean <strong>forfeiture of the caution fee</strong>.</li>
+              <li>Any <strong>minor damage</strong> to the rented item would mean forfeiture of the caution fee.</li>
+              <li>For a <strong>loss or major damage</strong> of any rented item, the <strong>full cost of the item</strong> would be borne by the customer/client that rented the item.</li>
+              <li>A <strong>receipt</strong> would be given after each rental. Ensure it is collected.</li>
+              <li><em>Minor damage</em> is defined as a damage to a rented clothing item that is amendable and can be reused by another customer or client.</li>
+              <li><em>Major damage</em> is defined as a damage to a rented clothing item that is not amendable and cannot be reused by another customer or client.</li>
+            </ol>
+            <label style="display:flex; align-items:flex-start; gap:0.45rem; font-size:0.75rem; font-weight:600; color:#2c0813; cursor:pointer;">
+              <input type="checkbox" id="sf-terms-check" required style="margin-top:3px;">
+              <span>I have read and accept all 8 Rental Terms & Caution Fee Conditions.</span>
+            </label>
+          </div>
+
+          <!-- Interactive Customer Signature Pad -->
+          <div id="sf-signature-box" style="background:#fff; border:1px solid #dfd7c5; padding:0.7rem; border-radius:3px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
+              <span class="step-label" style="margin-bottom:0;">CUSTOMER SIGNATURE (SIGN BELOW)</span>
+              <button type="button" id="btn-clear-sig" style="font-size:0.68rem; color:#991b1b; font-weight:600;">Clear</button>
+            </div>
+            <canvas id="sf-sig-canvas" width="400" height="96" style="width:100%; height:96px; border:1px dashed #c8bea9; background:#faf5ea; border-radius:2px; touch-action:none; cursor:crosshair; display:block;"></canvas>
+          </div>
+
           <button type="submit" class="btn-submit-order" id="sf-submit-btn">
-            SUBMIT BOOKING & SEND RECEIPT TO MARIO
+            SIGN AGREEMENT & SUBMIT BOOKING
           </button>
         </form>
 

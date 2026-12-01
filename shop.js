@@ -227,19 +227,87 @@
     const datesRow = document.getElementById('sf-dates-row');
     const rentInput = document.getElementById('sf-rent-date');
     const returnInput = document.getElementById('sf-return-date');
+    const refundBox = document.getElementById('sf-refund-bank-box');
+    const termsBox = document.getElementById('sf-terms-box');
+    const termsCheck = document.getElementById('sf-terms-check');
+    const sigBox = document.getElementById('sf-signature-box');
     const formHead = document.getElementById('sf-form-heading');
 
     if (isRent) {
       datesRow.style.display = 'grid';
+      if (refundBox) refundBox.style.display = 'flex';
+      if (termsBox) termsBox.style.display = 'block';
+      if (sigBox) sigBox.style.display = 'block';
       rentInput.required = true;
       returnInput.required = true;
-      formHead.textContent = 'STEP 2: BABCOCK RENTAL & RECEIPT FORM';
+      if (termsCheck) termsCheck.required = true;
+      formHead.textContent = 'STEP 2: MARIO COLLECTIONS × BABCOCK INVESTMENT GROUP RENTAL AGREEMENT';
     } else {
       datesRow.style.display = 'none';
+      if (refundBox) refundBox.style.display = 'none';
+      if (termsBox) termsBox.style.display = 'none';
+      if (sigBox) sigBox.style.display = 'none';
       rentInput.required = false;
       returnInput.required = false;
+      if (termsCheck) termsCheck.required = false;
       formHead.textContent = 'STEP 2: BABCOCK PURCHASE DELIVERY & RECEIPT FORM';
     }
+  }
+
+  // Auto-calculate Expected Return Date = Date of Use + 3 Days (Term #1)
+  document.getElementById('sf-rent-date')?.addEventListener('change', (e) => {
+    const val = e.target.value;
+    const retInput = document.getElementById('sf-return-date');
+    if (!val || !retInput) return;
+    const d = new Date(val + 'T00:00:00');
+    d.setDate(d.getDate() + 3);
+    retInput.value = d.toISOString().slice(0, 10);
+  });
+
+  // Interactive HTML5 Signature Pad (Mouse & Touch)
+  const sigCanvas = document.getElementById('sf-sig-canvas');
+  const sigCtx = sigCanvas?.getContext('2d');
+  let isDrawingSig = false;
+  let hasDrawnSig = false;
+
+  if (sigCanvas && sigCtx) {
+    sigCtx.strokeStyle = '#1e3a8a';
+    sigCtx.lineWidth = 2.2;
+    sigCtx.lineCap = 'round';
+    sigCtx.lineJoin = 'round';
+
+    const getPos = (e) => {
+      const rect = sigCanvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left) * (sigCanvas.width / rect.width),
+        y: (e.clientY - rect.top) * (sigCanvas.height / rect.height)
+      };
+    };
+
+    sigCanvas.addEventListener('pointerdown', (e) => {
+      isDrawingSig = true;
+      hasDrawnSig = true;
+      sigCanvas.setPointerCapture(e.pointerId);
+      const p = getPos(e);
+      sigCtx.beginPath();
+      sigCtx.moveTo(p.x, p.y);
+    });
+
+    sigCanvas.addEventListener('pointermove', (e) => {
+      if (!isDrawingSig) return;
+      const p = getPos(e);
+      sigCtx.lineTo(p.x, p.y);
+      sigCtx.stroke();
+    });
+
+    const endDraw = () => { isDrawingSig = false; };
+    sigCanvas.addEventListener('pointerup', endDraw);
+    sigCanvas.addEventListener('pointercancel', endDraw);
+
+    document.getElementById('btn-clear-sig')?.addEventListener('click', () => {
+      sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+      hasDrawnSig = false;
+    });
   }
 
   document.getElementById('dr-btn-rent')?.addEventListener('click', () => {
@@ -303,6 +371,9 @@
     btn.textContent = 'LOGGING BOOKING...';
 
     const name = document.getElementById('sf-name').value.trim();
+    const course = document.getElementById('sf-course').value.trim();
+    const department = document.getElementById('sf-dept').value.trim();
+    const matricNumber = document.getElementById('sf-matric').value.trim();
     const email = document.getElementById('sf-email').value.trim();
     const phone = document.getElementById('sf-phone').value.trim();
     const hall = document.getElementById('sf-hall').value;
@@ -310,6 +381,11 @@
     const isRent = selectedBookingMode === 'rent';
     const rentDate = isRent ? document.getElementById('sf-rent-date').value : 'Outright Purchase';
     const returnDate = isRent ? document.getElementById('sf-return-date').value : 'N/A';
+    const refundBankName = isRent ? (document.getElementById('sf-refund-bank')?.value.trim() || '') : '';
+    const refundAccountNumber = isRent ? (document.getElementById('sf-refund-acct')?.value.trim() || '') : '';
+    const refundAccountName = isRent ? (document.getElementById('sf-refund-name')?.value.trim() || '') : '';
+    const termsAccepted = isRent ? Boolean(document.getElementById('sf-terms-check')?.checked) : true;
+    const customerSignature = (isRent && hasDrawnSig && sigCanvas) ? sigCanvas.toDataURL('image/png') : '';
     const receiptFile = document.getElementById('sf-receipt').files?.[0];
 
     let receiptUrl = '';
@@ -330,32 +406,39 @@
       }
     }
 
-    const total = isRent ? (selectedProduct.rentPrice + selectedProduct.deposit) : selectedProduct.buyPrice;
+    const amountPaid = isRent ? selectedProduct.rentPrice : selectedProduct.buyPrice;
+    const cautionFeePaid = isRent ? selectedProduct.deposit : 0;
+    const total = amountPaid + cautionFeePaid;
 
     const orderRes = await fetch('/api/orders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        customerName: name, email, phone, hall, room,
+        customerName: name, course, department, matricNumber,
+        email, phone, hall, room,
+        dateOfRental: new Date().toISOString().slice(0, 10),
         rentDate, returnDate,
         outfit: `${selectedProduct.title} (${selectedSize})`,
         productId: selectedProduct.id,
         mode: selectedBookingMode,
-        total,
+        amountPaid, cautionFeePaid, total,
+        refundBankName, refundAccountNumber, refundAccountName,
+        termsAccepted, customerSignature,
         receiptUrl
       })
     });
 
     const createdOrder = await orderRes.json();
     const waMsg = encodeURIComponent(
-      `👑 NEW BABCOCK ${isRent ? 'RENTAL' : 'PURCHASE'} — MARIO COLLECTIONS\n` +
-      `🆔 ORDER: #${createdOrder.id}\n` +
-      `👤 STUDENT: ${name} (${phone})\n` +
-      `📍 BABCOCK: ${hall}, Rm ${room}\n` +
+      `👑 MARIO COLLECTIONS × BABCOCK INVESTMENT GROUP\n` +
+      `🆔 CONTRACT / RECEIPT: #${createdOrder.id}\n` +
+      `👤 STUDENT: ${name} (${matricNumber})\n` +
+      `🎓 DEPT: ${course} / ${department}\n` +
+      `📍 HALL: ${hall}, Rm ${room}\n` +
       `👔 OUTFIT: ${selectedProduct.title} (${selectedSize})\n` +
-      `📅 DATES: ${rentDate}${isRent ? ' ➔ ' + returnDate : ''}\n` +
-      `💵 TOTAL PAID: ${formatNaira(total)}\n` +
-      `📎 Receipt uploaded to Mario's Admin.`
+      `📅 USE DATE: ${rentDate}${isRent ? ' ➔ RETURN: ' + returnDate : ''}\n` +
+      `💵 PAID: ${formatNaira(amountPaid)}${isRent ? ' + Caution Fee ' + formatNaira(cautionFeePaid) : ''}\n` +
+      `✅ Terms Signed Digitally & Receipt Logged.`
     );
 
     document.getElementById('shop-babcock-form').style.display = 'none';

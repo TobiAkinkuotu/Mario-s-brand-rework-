@@ -397,20 +397,56 @@ def init_db():
             customer_name TEXT NOT NULL,
             email TEXT NOT NULL DEFAULT '',
             phone TEXT NOT NULL,
+            course TEXT NOT NULL DEFAULT '',
+            department TEXT NOT NULL DEFAULT '',
+            matric_number TEXT NOT NULL DEFAULT '',
             hall TEXT NOT NULL,
             room TEXT NOT NULL,
+            date_of_rental TEXT NOT NULL DEFAULT '',
             rent_date TEXT NOT NULL,
             return_date TEXT NOT NULL,
             outfit TEXT NOT NULL,
             product_id TEXT DEFAULT '',
             mode TEXT NOT NULL DEFAULT 'rent',
+            amount_paid INTEGER NOT NULL DEFAULT 0,
+            caution_fee_paid INTEGER NOT NULL DEFAULT 0,
             total INTEGER NOT NULL DEFAULT 0,
+            refund_bank_name TEXT NOT NULL DEFAULT '',
+            refund_account_number TEXT NOT NULL DEFAULT '',
+            refund_account_name TEXT NOT NULL DEFAULT '',
+            terms_accepted INTEGER NOT NULL DEFAULT 1,
+            customer_signature TEXT NOT NULL DEFAULT '',
+            manager_signed INTEGER NOT NULL DEFAULT 0,
+            manager_signed_at TEXT NOT NULL DEFAULT '',
+            caution_status TEXT NOT NULL DEFAULT 'Held',
             status TEXT NOT NULL DEFAULT 'Awaiting Bank Confirmation',
             receipt_url TEXT NOT NULL DEFAULT '',
             bank_ref TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         )
     """)
+
+    # Migrate existing orders table cleanly if new contract columns are missing
+    order_cols = [r[1] for r in cur.execute("PRAGMA table_info(orders)").fetchall()]
+    new_order_cols = [
+        ("course", "TEXT NOT NULL DEFAULT ''"),
+        ("department", "TEXT NOT NULL DEFAULT ''"),
+        ("matric_number", "TEXT NOT NULL DEFAULT ''"),
+        ("date_of_rental", "TEXT NOT NULL DEFAULT ''"),
+        ("amount_paid", "INTEGER NOT NULL DEFAULT 0"),
+        ("caution_fee_paid", "INTEGER NOT NULL DEFAULT 0"),
+        ("refund_bank_name", "TEXT NOT NULL DEFAULT ''"),
+        ("refund_account_number", "TEXT NOT NULL DEFAULT ''"),
+        ("refund_account_name", "TEXT NOT NULL DEFAULT ''"),
+        ("terms_accepted", "INTEGER NOT NULL DEFAULT 1"),
+        ("customer_signature", "TEXT NOT NULL DEFAULT ''"),
+        ("manager_signed", "INTEGER NOT NULL DEFAULT 0"),
+        ("manager_signed_at", "TEXT NOT NULL DEFAULT ''"),
+        ("caution_status", "TEXT NOT NULL DEFAULT 'Held'"),
+    ]
+    for col_name, col_def in new_order_cols:
+        if col_name not in order_cols:
+            cur.execute(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def}")
 
     now = datetime.now(timezone.utc).isoformat()
     if cur.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
@@ -481,23 +517,38 @@ def serialize_review(row):
 
 
 def serialize_order(row):
+    d = dict(row)
     return {
-        "id": row["id"],
-        "customerName": row["customer_name"],
-        "email": row["email"],
-        "phone": row["phone"],
-        "hall": row["hall"],
-        "room": row["room"],
-        "rentDate": row["rent_date"],
-        "returnDate": row["return_date"],
-        "outfit": row["outfit"],
-        "productId": row["product_id"],
-        "mode": row["mode"],
-        "total": row["total"],
-        "status": row["status"],
-        "receiptUrl": row["receipt_url"],
-        "bankRef": row["bank_ref"],
-        "createdAt": row["created_at"],
+        "id": d["id"],
+        "customerName": d["customer_name"],
+        "email": d.get("email", ""),
+        "phone": d["phone"],
+        "course": d.get("course", ""),
+        "department": d.get("department", ""),
+        "matricNumber": d.get("matric_number", ""),
+        "hall": d["hall"],
+        "room": d["room"],
+        "dateOfRental": d.get("date_of_rental", ""),
+        "rentDate": d["rent_date"],
+        "returnDate": d["return_date"],
+        "outfit": d["outfit"],
+        "productId": d.get("product_id", ""),
+        "mode": d["mode"],
+        "amountPaid": d.get("amount_paid", 0),
+        "cautionFeePaid": d.get("caution_fee_paid", 0),
+        "total": d["total"],
+        "refundBankName": d.get("refund_bank_name", ""),
+        "refundAccountNumber": d.get("refund_account_number", ""),
+        "refundAccountName": d.get("refund_account_name", ""),
+        "termsAccepted": bool(d.get("terms_accepted", 1)),
+        "customerSignature": d.get("customer_signature", ""),
+        "managerSigned": bool(d.get("manager_signed", 0)),
+        "managerSignedAt": d.get("manager_signed_at", ""),
+        "cautionStatus": d.get("caution_status", "Held"),
+        "status": d["status"],
+        "receiptUrl": d.get("receipt_url", ""),
+        "bankRef": d.get("bank_ref", ""),
+        "createdAt": d["created_at"],
     }
 
 
@@ -695,20 +746,45 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
                 return self.send_json({"error": "customerName and phone are required"}, status=400)
             order_id = payload.get("id") or f"MC-BU-{uuid.uuid4().int % 9000 + 1000}"
             now = datetime.now(timezone.utc).isoformat()
+            today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            amount_paid = int(payload.get("amountPaid") or payload.get("total") or 0)
+            caution_fee = int(payload.get("cautionFeePaid") or 0)
+            total = int(payload.get("total") or (amount_paid + caution_fee))
             conn = get_db()
             conn.execute("""
-                INSERT INTO orders (id, customer_name, email, phone, hall, room, rent_date, return_date, outfit, product_id, mode, total, status, receipt_url, bank_ref, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO orders (
+                    id, customer_name, email, phone, course, department, matric_number,
+                    hall, room, date_of_rental, rent_date, return_date, outfit, product_id,
+                    mode, amount_paid, caution_fee_paid, total,
+                    refund_bank_name, refund_account_number, refund_account_name,
+                    terms_accepted, customer_signature, manager_signed, manager_signed_at,
+                    caution_status, status, receipt_url, bank_ref, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 order_id, name, (payload.get("email") or "").strip(), phone,
-                (payload.get("hall") or "Nelson Mandela Hall").strip(),
+                (payload.get("course") or "").strip(),
+                (payload.get("department") or "").strip(),
+                (payload.get("matricNumber") or "").strip(),
+                (payload.get("hall") or "Bethel Hall").strip(),
                 (payload.get("room") or "").strip(),
+                (payload.get("dateOfRental") or today_str).strip(),
                 (payload.get("rentDate") or "").strip(),
                 (payload.get("returnDate") or "").strip(),
                 (payload.get("outfit") or "").strip(),
                 (payload.get("productId") or "").strip(),
                 payload.get("mode") or "rent",
-                int(payload.get("total") or 0),
+                amount_paid,
+                caution_fee,
+                total,
+                (payload.get("refundBankName") or "").strip(),
+                (payload.get("refundAccountNumber") or "").strip(),
+                (payload.get("refundAccountName") or "").strip(),
+                1 if payload.get("termsAccepted", True) else 0,
+                payload.get("customerSignature") or "",
+                0,
+                "",
+                "Held" if (payload.get("mode") or "rent") == "rent" else "N/A",
                 payload.get("status") or "Awaiting Bank Confirmation",
                 payload.get("receiptUrl") or "",
                 payload.get("bankRef") or "Direct Bank Transfer (Access Bank)",
@@ -780,8 +856,22 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
             if not conn.execute("SELECT 1 FROM orders WHERE id = ?", (order_id,)).fetchone():
                 conn.close()
                 return self.send_json({"error": "Order not found"}, status=404)
+            updates, values = [], []
             if "status" in payload:
-                conn.execute("UPDATE orders SET status = ? WHERE id = ?", (payload["status"], order_id))
+                updates.append("status = ?")
+                values.append(payload["status"])
+            if "managerSigned" in payload:
+                updates.append("manager_signed = ?")
+                values.append(1 if payload["managerSigned"] else 0)
+                if payload["managerSigned"]:
+                    updates.append("manager_signed_at = ?")
+                    values.append(datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
+            if "cautionStatus" in payload:
+                updates.append("caution_status = ?")
+                values.append(payload["cautionStatus"])
+            if updates:
+                values.append(order_id)
+                conn.execute(f"UPDATE orders SET {', '.join(updates)} WHERE id = ?", values)
                 conn.commit()
             row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
             conn.close()

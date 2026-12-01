@@ -154,22 +154,24 @@
         : order.status === 'Approved / Dispatched' ? 'dispatched' : 'returned';
 
       const nextActionBtn = order.status === 'Awaiting Bank Confirmation'
-        ? `<button type="button" class="btn-primary btn-advance" data-id="${order.id}" data-next="Approved / Dispatched">✓ Approve & Dispatch</button>`
+        ? `<button type="button" class="btn-primary btn-advance" data-id="${order.id}" data-next="Approved / Dispatched" data-sign="true">✓ Counter-Sign & Dispatch</button>`
         : order.status === 'Approved / Dispatched'
           ? `<button type="button" class="btn-outline btn-advance" data-id="${order.id}" data-next="Returned">↺ Mark Returned</button>`
-          : `<span style="font-size:0.74rem; color:#166534; font-weight:600;">✓ Cycle Complete</span>`;
+          : `<span style="font-size:0.74rem; color:#166534; font-weight:600;">✓ Returned (${order.cautionStatus || 'Held'})</span>`;
 
       const waText = encodeURIComponent(
-        `Hello ${order.customerName}, Mario Collections here! Your Babcock rental (${order.outfit}) for ${order.rentDate} at ${order.hall} (Rm ${order.room}) is confirmed.`
+        `Hello ${order.customerName}, Mario Collections × Babcock Investment Group here! Your Official Receipt (#${order.id}) for ${order.outfit} (${order.rentDate} ➔ Return by ${order.returnDate}) at ${order.hall}, Rm ${order.room} is confirmed & counter-signed.`
       );
+
+      const academicLine = [order.matricNumber, order.course, order.department].filter(Boolean).join(' • ');
 
       return `
         <article class="order-card">
           <div class="order-top">
             <div>
-              <span class="order-id">#${order.id}</span>
+              <span class="order-id">#${order.id} ${order.managerSigned ? '• ✓ SIGNED' : ''}</span>
               <h3 class="order-customer">${order.customerName}</h3>
-              <span style="font-size:0.74rem; color:#6b7280;">${order.email || ''} • ${order.phone}</span>
+              <span style="font-size:0.74rem; color:#6b7280; display:block;">${academicLine || (order.email || '')} • ${order.phone}</span>
             </div>
             <span class="status-badge ${badgeClass}">${order.status}</span>
           </div>
@@ -180,11 +182,11 @@
               <strong>${order.hall}, Rm ${order.room}</strong>
             </div>
             <div class="meta-item">
-              <span>TOTAL TRANSFERRED</span>
-              <strong>${formatNaira(order.total)}</strong>
+              <span>PAID / CAUTION FEE</span>
+              <strong>${formatNaira(order.total)} ${order.cautionFeePaid ? `<small style="color:#6b7280;">(Caution: ${formatNaira(order.cautionFeePaid)})</small>` : ''}</strong>
             </div>
             <div class="meta-item">
-              <span>RENT ➔ RETURN</span>
+              <span>USE ➔ EXPECTED RETURN</span>
               <strong>${order.rentDate} ➔ ${order.returnDate}</strong>
             </div>
             <div class="meta-item">
@@ -195,7 +197,7 @@
 
           <div class="order-actions">
             ${nextActionBtn}
-            <button type="button" class="btn-outline btn-view-receipt" data-id="${order.id}">🧾 Receipt</button>
+            <button type="button" class="btn-outline btn-view-receipt" data-id="${order.id}">📄 Signed Contract</button>
             <a href="https://wa.me/${(order.phone || '').replace(/[^0-9]/g, '')}?text=${waText}" target="_blank" class="btn-wa">💬 WhatsApp</a>
           </div>
         </article>
@@ -206,7 +208,9 @@
       btn.addEventListener('click', async (e) => {
         const id = e.currentTarget.dataset.id;
         const next = e.currentTarget.dataset.next;
-        const updated = await apiPatch(`/api/orders/${encodeURIComponent(id)}`, { status: next });
+        const shouldSign = e.currentTarget.dataset.sign === 'true';
+        const body = shouldSign ? { status: next, managerSigned: true } : { status: next };
+        const updated = await apiPatch(`/api/orders/${encodeURIComponent(id)}`, body);
         const idx = orders.findIndex(o => o.id === id);
         if (idx >= 0) orders[idx] = updated;
         renderOrders();
@@ -230,27 +234,113 @@
     });
   });
 
-  // Receipt Modal
+  // Signed Contract & Official Receipt Modal (Mario Collections × Babcock Investment Group)
   const receiptModal = document.getElementById('receipt-modal');
   function openReceiptModal(order) {
-    document.getElementById('modal-order-title').textContent = `Transfer Receipt • #${order.id}`;
+    document.getElementById('modal-order-title').textContent = `Official Rental Contract & Receipt • #${order.id}`;
     const body = document.getElementById('modal-receipt-body');
-    const imgHtml = order.receiptUrl
-      ? `<img src="${order.receiptUrl}" style="width:100%; border:1px solid #e5e7eb; border-radius:6px; margin-bottom:0.85rem;" alt="Uploaded Transfer Receipt">`
-      : `<div style="background:#f9fafb; border:1px dashed #d1d5db; padding:1.75rem; text-align:center; border-radius:8px; margin-bottom:0.85rem;">
-           <strong style="display:block; color:#2c0813; font-size:1rem; margin-bottom:0.25rem;">Verified Bank Transfer Slip</strong>
-           <span style="font-size:0.8rem; color:#6b7280;">${order.bankRef || 'Transfer Logged via Babcock Rental Form'}</span>
-         </div>`;
+
+    const transferImgHtml = order.receiptUrl
+      ? `<div style="margin-bottom:0.85rem;"><strong style="font-size:0.72rem; color:#6b7280; display:block; margin-bottom:4px;">UPLOADED BANK TRANSFER PROOF</strong><img src="${order.receiptUrl}" style="width:100%; max-height:180px; object-fit:contain; border:1px solid #e5e7eb; border-radius:6px;" alt="Uploaded Transfer Receipt"></div>`
+      : '';
+
+    const sigHtml = order.customerSignature
+      ? `<img src="${order.customerSignature}" style="height:48px; max-width:160px; object-fit:contain;" alt="Customer Signature">`
+      : `<span style="font-style:italic; color:#6b7280; font-size:0.78rem;">Digitally Accepted</span>`;
+
+    const mgrSigHtml = order.managerSigned
+      ? `<div style="font-family:var(--font-serif); font-style:italic; font-size:1.1rem; color:#2c0813;">Mario Collections</div><span style="font-size:0.65rem; color:#166534;">Signed ${order.managerSignedAt || 'Verified'}</span>`
+      : `<button type="button" class="btn-primary" id="btn-modal-countersign" style="font-size:0.72rem; padding:0.35rem 0.7rem;">✓ Counter-Sign Now</button>`;
+
+    const refundLine = order.refundAccountNumber
+      ? `${order.refundBankName} • ${order.refundAccountNumber} (${order.refundAccountName})`
+      : 'Not provided';
 
     body.innerHTML = `
-      ${imgHtml}
-      <div style="font-size:0.84rem; color:#111827; line-height:1.6;">
-        <strong>Student:</strong> ${order.customerName} (${order.phone})<br>
-        <strong>Hall & Room:</strong> ${order.hall}, Room ${order.room}<br>
-        <strong>Amount Transferred:</strong> ${formatNaira(order.total)}<br>
-        <strong>Dates:</strong> ${order.rentDate} to ${order.returnDate}
+      <div id="printable-contract" style="background:#faf5ea; border:1px solid #dfd7c5; padding:1rem; border-radius:6px; margin-bottom:0.9rem;">
+        <div style="text-align:center; border-bottom:1.5px solid #2c0813; padding-bottom:0.55rem; margin-bottom:0.75rem;">
+          <strong style="font-size:0.78rem; letter-spacing:0.04em; color:#2c0813;">RENTALS FROM MARIO COLLECTIONS IN COLLABORATION WITH BABCOCK INVESTMENT GROUP</strong>
+          <div style="font-size:0.7rem; color:#6b7280;">Official Digital Contract & Receipt • #${order.id}</div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem 0.75rem; font-size:0.78rem; color:#111827; margin-bottom:0.75rem;">
+          <div><strong>Name:</strong> ${order.customerName}</div>
+          <div><strong>Matric No:</strong> ${order.matricNumber || '—'}</div>
+          <div><strong>Course:</strong> ${order.course || '—'}</div>
+          <div><strong>Department:</strong> ${order.department || '—'}</div>
+          <div><strong>Phone:</strong> ${order.phone}</div>
+          <div><strong>Hall & Room:</strong> ${order.hall}, Rm ${order.room}</div>
+          <div style="grid-column:1/-1;"><strong>Item Rented:</strong> ${order.outfit}</div>
+          <div><strong>Date of Rental:</strong> ${order.dateOfRental || order.createdAt?.slice(0, 10) || '—'}</div>
+          <div><strong>Date of Use:</strong> ${order.rentDate}</div>
+          <div><strong>Expected Return:</strong> ${order.returnDate}</div>
+          <div><strong>Amount Paid:</strong> ${formatNaira(order.amountPaid || order.total)}</div>
+          <div><strong>Caution Fee Paid:</strong> ${formatNaira(order.cautionFeePaid || 0)} (${order.cautionStatus || 'Held'})</div>
+          <div style="grid-column:1/-1;"><strong>Refund Bank Details:</strong> ${refundLine}</div>
+        </div>
+
+        <div style="font-size:0.68rem; color:#4b5563; border-top:1px dashed #c8bea9; padding-top:0.5rem; margin-bottom:0.75rem;">
+          <strong>Terms Agreed (8 Clauses):</strong> 3-day return after use • 24hr caution fee refund • Late/minor damage forfeits caution fee • Loss/major damage billed at full item cost • Official receipt issued.
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; padding-top:0.5rem; border-top:1px solid #dfd7c5; text-align:center;">
+          <div>
+            <div style="min-height:48px; display:flex; align-items:center; justify-content:center;">${sigHtml}</div>
+            <div style="border-top:1px solid #9ca3af; font-size:0.68rem; color:#6b7280; padding-top:2px;">Customer Signature</div>
+          </div>
+          <div>
+            <div style="min-height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center;">${mgrSigHtml}</div>
+            <div style="border-top:1px solid #9ca3af; font-size:0.68rem; color:#6b7280; padding-top:2px;">Manager Signature</div>
+          </div>
+        </div>
+      </div>
+
+      ${transferImgHtml}
+
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:space-between; align-items:center;">
+        <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+          <button type="button" class="btn-outline" id="btn-caution-refunded" style="font-size:0.72rem; color:#166534;">✓ Caution Refunded</button>
+          <button type="button" class="btn-outline" id="btn-caution-forfeited" style="font-size:0.72rem; color:#991b1b;">✕ Caution Forfeited</button>
+        </div>
+        <button type="button" class="btn-primary" id="btn-print-receipt" style="font-size:0.74rem;">🖨️ Print / Save Receipt</button>
       </div>
     `;
+
+    document.getElementById('btn-modal-countersign')?.addEventListener('click', async () => {
+      const updated = await apiPatch(`/api/orders/${encodeURIComponent(order.id)}`, {
+        status: 'Approved / Dispatched',
+        managerSigned: true
+      });
+      const idx = orders.findIndex(o => o.id === order.id);
+      if (idx >= 0) orders[idx] = updated;
+      renderOrders();
+      openReceiptModal(updated);
+    });
+
+    document.getElementById('btn-caution-refunded')?.addEventListener('click', async () => {
+      const updated = await apiPatch(`/api/orders/${encodeURIComponent(order.id)}`, {
+        status: 'Returned',
+        cautionStatus: 'Refunded'
+      });
+      const idx = orders.findIndex(o => o.id === order.id);
+      if (idx >= 0) orders[idx] = updated;
+      renderOrders();
+      openReceiptModal(updated);
+    });
+
+    document.getElementById('btn-caution-forfeited')?.addEventListener('click', async () => {
+      const updated = await apiPatch(`/api/orders/${encodeURIComponent(order.id)}`, {
+        status: 'Returned',
+        cautionStatus: 'Forfeited (Late/Damage)'
+      });
+      const idx = orders.findIndex(o => o.id === order.id);
+      if (idx >= 0) orders[idx] = updated;
+      renderOrders();
+      openReceiptModal(updated);
+    });
+
+    document.getElementById('btn-print-receipt')?.addEventListener('click', () => window.print());
+
     receiptModal.classList.add('is-open');
   }
 
