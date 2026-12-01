@@ -137,6 +137,9 @@ def run_suite():
         assert status == 201 and order["status"] == "Awaiting Bank Confirmation"
         assert order["matricNumber"] == "23/2807" and order["hall"] == "Bethel Hall"
         assert order["cautionFeePaid"] == 20000 and order["refundBankName"] == "OPay"
+        wa_init = order.get("whatsappDispatch", [])
+        assert len(wa_init) == 2, f"Expected dual WhatsApp dispatch (Mario + Student), got: {wa_init}"
+        assert wa_init[1]["to"] == "2348077825595", f"Expected normalized E.164 phone, got: {wa_init[1]}"
         created_orders.append(order["id"])
 
         status, signed_order = req("PATCH", f"/api/orders/{order['id']}", {
@@ -144,13 +147,15 @@ def run_suite():
             "managerSigned": True
         })
         assert status == 200 and signed_order["managerSigned"] is True
+        assert len(signed_order.get("whatsappDispatch", [])) == 1
 
         status, refunded_order = req("PATCH", f"/api/orders/{order['id']}", {
             "status": "Returned",
             "cautionStatus": "Refunded"
         })
         assert status == 200 and refunded_order["cautionStatus"] == "Refunded"
-        print(f"[PASS] 6. Babcock Contract Signed, Counter-Signed & Caution Fee Refunded ({order['id']})")
+        assert len(refunded_order.get("whatsappDispatch", [])) == 1
+        print(f"[PASS] 6. Babcock Contract + Dual Meta WhatsApp API Alerts Verified ({order['id']} -> 4 WA messages logged)")
 
     finally:
         # 7. Cleanup test data

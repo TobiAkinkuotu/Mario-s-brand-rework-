@@ -42,15 +42,23 @@
     return res.json();
   }
 
+  let waLogs = [];
+  let waStatus = null;
+
   async function refreshAllData() {
-    const [fetchedOrders, fetchedProducts] = await Promise.all([
+    const [fetchedOrders, fetchedProducts, fetchedWaStatus, fetchedWaLogs] = await Promise.all([
       apiGet('/api/orders'),
-      apiGet('/api/products')
+      apiGet('/api/products'),
+      apiGet('/api/whatsapp/status'),
+      apiGet('/api/whatsapp/logs')
     ]);
     orders = fetchedOrders;
     catalog = fetchedProducts;
+    waStatus = fetchedWaStatus;
+    waLogs = fetchedWaLogs;
     renderOrders();
     renderInventory();
+    renderWhatsAppPanel();
   }
 
   // ==========================================================================
@@ -67,7 +75,8 @@
     dashboard: 'Dashboard Overview',
     orders: 'Babcock Orders & Receipts',
     inventory: 'Outfit Stock & Price Tagging',
-    uploader: 'Upload New Outfit (Blog Style)'
+    uploader: 'Upload New Outfit (Blog Style)',
+    whatsapp: 'Meta WhatsApp Cloud API'
   };
 
   if (localStorage.getItem('mario_sidebar_collapsed') === 'true') {
@@ -598,6 +607,73 @@
       priceModal?.classList.remove('is-open');
       logoutModal?.classList.remove('is-open');
     }
+  });
+
+  // ==========================================================================
+  // META WHATSAPP CLOUD API PANEL
+  // ==========================================================================
+  function renderWhatsAppPanel() {
+    const badge = document.getElementById('badge-wa-logs');
+    if (badge) badge.textContent = waLogs.length;
+
+    const pill = document.getElementById('wa-api-mode-pill');
+    if (pill && waStatus) {
+      if (waStatus.configured) {
+        pill.innerHTML = `<span class="dot"></span> Meta Cloud API: LIVE (${waStatus.apiVersion})`;
+        pill.style.background = '#dcfce7';
+        pill.style.color = '#166534';
+      } else {
+        pill.innerHTML = `<span class="dot" style="background:#d97706;"></span> Demo Log Mode (Add Vercel Env Vars for Live)`;
+        pill.style.background = '#fef3c7';
+        pill.style.color = '#92400e';
+      }
+    }
+
+    const listEl = document.getElementById('wa-logs-list');
+    if (!listEl) return;
+
+    if (waLogs.length === 0) {
+      listEl.innerHTML = `<p style="font-size:0.82rem; color:#6b7280; text-align:center; padding:1.5rem;">No automated WhatsApp alerts dispatched yet. Submit an order on the storefront or send a test alert above.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = waLogs.map(log => {
+      const isLive = log.deliveryStatus === 'sent_via_meta';
+      const badgeBg = isLive ? '#dcfce7' : log.deliveryStatus === 'demo_logged' ? '#fef3c7' : '#fee2e2';
+      const badgeColor = isLive ? '#166534' : log.deliveryStatus === 'demo_logged' ? '#92400e' : '#991b1b';
+      return `
+        <div style="border:1px solid #e5e7eb; border-radius:8px; padding:0.85rem 1rem; background:#fafafa;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem; flex-wrap:wrap; gap:0.4rem;">
+            <div style="font-size:0.8rem;">
+              <strong style="color:#2c0813;">${log.recipientRole}</strong>
+              <span style="color:#6b7280;"> • +${log.recipientPhone} • Order #${log.orderId}</span>
+            </div>
+            <span style="font-size:0.68rem; font-weight:700; padding:0.2rem 0.55rem; border-radius:99px; background:${badgeBg}; color:${badgeColor};">${log.deliveryStatus}</span>
+          </div>
+          <pre style="font-family:inherit; white-space:pre-wrap; font-size:0.78rem; color:#374151; line-height:1.45; background:#fff; padding:0.6rem 0.75rem; border-radius:6px; border:1px solid #f3f4f6;">${log.messageBody}</pre>
+        </div>
+      `;
+    }).join('');
+  }
+
+  document.getElementById('btn-refresh-wa')?.addEventListener('click', async () => {
+    waLogs = await apiGet('/api/whatsapp/logs');
+    renderWhatsAppPanel();
+  });
+
+  document.getElementById('wa-test-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btn-wa-test-send');
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
+    await apiPost('/api/whatsapp/test', {
+      phone: document.getElementById('wa-test-phone').value.trim(),
+      message: document.getElementById('wa-test-msg').value.trim()
+    });
+    waLogs = await apiGet('/api/whatsapp/logs');
+    renderWhatsAppPanel();
+    btn.disabled = false;
+    btn.textContent = 'Send Test Message';
   });
 
   // Boot: Fetch Live Data from SQLite API

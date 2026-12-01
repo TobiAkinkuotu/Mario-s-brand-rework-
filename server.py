@@ -11,7 +11,9 @@ import mimetypes
 import os
 import re
 import sqlite3
+import urllib.error
 import urllib.parse
+import urllib.request
 import uuid
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -448,6 +450,19 @@ def init_db():
         if col_name not in order_cols:
             cur.execute(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def}")
 
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS whatsapp_logs (
+            id TEXT PRIMARY KEY,
+            order_id TEXT NOT NULL DEFAULT '',
+            recipient_role TEXT NOT NULL,
+            recipient_phone TEXT NOT NULL,
+            message_body TEXT NOT NULL,
+            delivery_status TEXT NOT NULL,
+            meta_response TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+    """)
+
     now = datetime.now(timezone.utc).isoformat()
     if cur.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
         for p in SEED_PRODUCTS:
@@ -557,6 +572,92 @@ def fetch_review_stats(conn):
     return {r["product_id"]: {"count": r["cnt"], "avg": round(r["avg_r"] or 0, 1)} for r in rows}
 
 
+def normalize_ng_phone(raw_phone):
+    """Normalize Nigerian/international phone numbers to pure E.164 digits for Meta Cloud API."""
+    digits = re.sub(r"\D+", "", str(raw_phone or ""))
+    if not digits:
+        return ""
+    if digits.startswith("0") and len(digits) == 11:
+        return "234" + digits[1:]
+    if len(digits) == 10 and digits[0] in ("7", "8", "9"):
+        return "234" + digits
+    return digits
+
+
+def get_whatsapp_config():
+    token = os.environ.get("WHATSAPP_TOKEN", "").strip()
+    phone_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+    mario_phone = normalize_ng_phone(os.environ.get("MARIO_WHATSAPP_NUMBER", "2348000000000"))
+    api_ver = os.environ.get("WHATSAPP_API_VERSION", "v21.0").strip()
+    return {
+        "configured": bool(token and phone_id),
+        "token": token,
+        "phoneNumberId": phone_id,
+        "marioPhone": mario_phone,
+        "apiVersion": api_ver,
+    }
+
+
+def serialize_wa_log(row):
+    return {
+        "id": row["id"],
+        "orderId": row["order_id"],
+        "recipientRole": row["recipient_role"],
+        "recipientPhone": row["recipient_phone"],
+        "messageBody": row["message_body"],
+        "deliveryStatus": row["delivery_status"],
+        "metaResponse": row["meta_response"],
+        "createdAt": row["created_at"],
+    }
+
+
+def send_meta_whatsapp(conn, order_id, recipient_role, raw_phone, message_body):
+    """Send a message via Meta WhatsApp Cloud API (or log cleanly in Demo Mode if env vars are unset)."""
+    cfg = get_whatsapp_config()
+    to_phone = normalize_ng_phone(raw_phone)
+    log_id = f"wa-{uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc).isoformat()
+    delivery_status = "demo_logged"
+    meta_response = "Meta env vars (WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID) not set yet — logged in Demo Mode."
+
+    if cfg["configured"] and to_phone:
+        url = f"https://graph.facebook.com/{cfg['apiVersion']}/{cfg['phoneNumberId']}/messages"
+        req_body = json.dumps({
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": to_phone,
+            "type": "text",
+            "text": {"preview_url": False, "body": message_body}
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=req_body,
+            headers={
+                "Authorization": f"Bearer {cfg['token']}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                resp_text = resp.read().decode("utf-8")
+                delivery_status = "sent_via_meta"
+                meta_response = resp_text[:400]
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="ignore")
+            delivery_status = f"meta_error_{e.code}"
+            meta_response = err_body[:400]
+        except Exception as exc:
+            delivery_status = "network_error"
+            meta_response = str(exc)[:400]
+
+    conn.execute("""
+        INSERT INTO whatsapp_logs (id, order_id, recipient_role, recipient_phone, message_body, delivery_status, meta_response, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """, (log_id, order_id, recipient_role, to_phone or raw_phone, message_body, delivery_status, meta_response, now))
+    return {"id": log_id, "role": recipient_role, "to": to_phone, "status": delivery_status}
+
+
 class MarioAPIHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
@@ -636,6 +737,22 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
             rows = conn.execute("SELECT * FROM reviews WHERE product_id = ? ORDER BY created_at DESC, rowid DESC", (prod_id,)).fetchall()
             conn.close()
             return self.send_json([serialize_review(r) for r in rows])
+
+        if path == "/api/whatsapp/status":
+            cfg = get_whatsapp_config()
+            return self.send_json({
+                "provider": "meta_cloud_api",
+                "configured": cfg["configured"],
+                "apiVersion": cfg["apiVersion"],
+                "marioPhone": cfg["marioPhone"],
+                "requiredEnvVars": ["WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "MARIO_WHATSAPP_NUMBER"],
+            })
+
+        if path == "/api/whatsapp/logs":
+            conn = get_db()
+            rows = conn.execute("SELECT * FROM whatsapp_logs ORDER BY created_at DESC, rowid DESC LIMIT 50").fetchall()
+            conn.close()
+            return self.send_json([serialize_wa_log(r) for r in rows])
 
         if path == "/api/orders":
             conn = get_db()
@@ -792,8 +909,43 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
             ))
             conn.commit()
             row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+            order_obj = serialize_order(row)
+
+            # Automatic Dual Meta WhatsApp Cloud API Dispatch: (1) Mario + (2) Student
+            cfg = get_whatsapp_config()
+            mario_msg = (
+                f"🔔 NEW BABCOCK ORDER #{order_obj['id']} — MARIO COLLECTIONS\n"
+                f"Student: {order_obj['customerName']} ({order_obj['matricNumber'] or 'N/A'})\n"
+                f"Course/Dept: {order_obj['course'] or '—'} / {order_obj['department'] or '—'}\n"
+                f"Hall: {order_obj['hall']}, Rm {order_obj['room']}\n"
+                f"Outfit: {order_obj['outfit']}\n"
+                f"Dates: {order_obj['rentDate']} -> Return {order_obj['returnDate']}\n"
+                f"Paid: NGN {order_obj['amountPaid']:,} + Caution Fee NGN {order_obj['cautionFeePaid']:,}\n"
+                f"Open Admin to verify bank transfer & counter-sign."
+            )
+            student_msg = (
+                f"Hello {order_obj['customerName']}! We received your Mario Collections x Babcock Investment Group "
+                f"order (#{order_obj['id']}) for {order_obj['outfit']}.\n"
+                f"Amount Logged: NGN {order_obj['total']:,}\n"
+                f"Mario is verifying your bank transfer and will send your counter-signed Official Receipt shortly."
+            )
+            wa_mario = send_meta_whatsapp(conn, order_id, "Mario (Admin)", cfg["marioPhone"], mario_msg)
+            wa_student = send_meta_whatsapp(conn, order_id, "Student (Buyer)", order_obj["phone"], student_msg)
+            conn.commit()
             conn.close()
-            return self.send_json(serialize_order(row), status=201)
+            order_obj["whatsappDispatch"] = [wa_mario, wa_student]
+            return self.send_json(order_obj, status=201)
+
+        if path == "/api/whatsapp/test":
+            to_phone = (payload.get("phone") or "").strip()
+            msg = (payload.get("message") or "Test alert from Mario Collections x Meta WhatsApp Cloud API.").strip()
+            if not to_phone:
+                return self.send_json({"error": "phone is required"}, status=400)
+            conn = get_db()
+            res = send_meta_whatsapp(conn, "TEST", "Test Recipient", to_phone, msg)
+            conn.commit()
+            conn.close()
+            return self.send_json(res, status=201)
 
         return self.send_json({"error": "Not found"}, status=404)
 
@@ -874,8 +1026,40 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
                 conn.execute(f"UPDATE orders SET {', '.join(updates)} WHERE id = ?", values)
                 conn.commit()
             row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+            order_obj = serialize_order(row)
+            wa_events = []
+
+            if payload.get("managerSigned"):
+                receipt_msg = (
+                    f"✅ PAYMENT VERIFIED & COUNTER-SIGNED! Official Receipt #{order_obj['id']}\n"
+                    f"Mario Collections x Babcock Investment Group\n"
+                    f"Outfit: {order_obj['outfit']}\n"
+                    f"Hall: {order_obj['hall']}, Rm {order_obj['room']}\n"
+                    f"Date of Use: {order_obj['rentDate']} | Expected Return: {order_obj['returnDate']} (within 3 days).\n"
+                    f"Caution Fee (NGN {order_obj['cautionFeePaid']:,}) will be refunded within 24hrs of return."
+                )
+                wa_events.append(send_meta_whatsapp(conn, order_id, "Student (Official Receipt)", order_obj["phone"], receipt_msg))
+
+            if payload.get("cautionStatus") == "Refunded":
+                refund_msg = (
+                    f"💚 CAUTION FEE REFUNDED — Mario Collections (#{order_obj['id']})\n"
+                    f"Hello {order_obj['customerName']}, your Caution Fee of NGN {order_obj['cautionFeePaid']:,} "
+                    f"has been refunded to {order_obj['refundBankName'] or 'your bank'} ({order_obj['refundAccountNumber'] or 'on file'}). Thank you!"
+                )
+                wa_events.append(send_meta_whatsapp(conn, order_id, "Student (Caution Refund)", order_obj["phone"], refund_msg))
+            elif payload.get("cautionStatus", "").startswith("Forfeited"):
+                forfeit_msg = (
+                    f"⚠️ CAUTION FEE NOTICE — Mario Collections (#{order_obj['id']})\n"
+                    f"Hello {order_obj['customerName']}, per Terms #3/#4 of the Babcock Rental Agreement, "
+                    f"your Caution Fee status has been marked: {order_obj['cautionStatus']}."
+                )
+                wa_events.append(send_meta_whatsapp(conn, order_id, "Student (Caution Notice)", order_obj["phone"], forfeit_msg))
+
+            if wa_events:
+                conn.commit()
             conn.close()
-            return self.send_json(serialize_order(row))
+            order_obj["whatsappDispatch"] = wa_events
+            return self.send_json(order_obj)
 
         return self.send_json({"error": "Not found"}, status=404)
 
@@ -897,6 +1081,7 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
         if path.startswith("/api/orders/"):
             order_id = urllib.parse.unquote(path.split("/api/orders/", 1)[1])
             conn = get_db()
+            conn.execute("DELETE FROM whatsapp_logs WHERE order_id = ?", (order_id,))
             cur = conn.execute("DELETE FROM orders WHERE id = ?", (order_id,))
             conn.commit()
             conn.close()
