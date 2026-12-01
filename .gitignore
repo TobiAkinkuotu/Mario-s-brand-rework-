@@ -12,3 +12,4 @@ __pycache__/
 # Vercel & OS
 .vercel/
 .DS_Store
+.vercel
