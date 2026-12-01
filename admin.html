@@ -11,7 +11,36 @@
 </head>
 <body>
 
-  <div class="admin-shell" id="admin-shell">
+  <!-- SECURE ADMIN LOGIN GATE (LOCKED UNTIL BACKEND VERIFIES SESSION) -->
+  <div id="admin-login-gate" style="min-height:100vh; display:flex; align-items:center; justify-content:center; background:#faf5ea; padding:1.5rem;">
+    <div style="width:100%; max-width:400px; background:#fff; border:1px solid #dfd7c5; border-radius:12px; padding:2rem; box-shadow:0 16px 40px rgba(44,8,19,0.08);">
+      <div style="text-align:center; margin-bottom:1.5rem;">
+        <img src="assets/mario-logo.png" alt="Mario Collections" style="height:40px; margin-bottom:0.65rem;">
+        <h1 style="font-family:'Playfair Display', serif; font-size:1.5rem; color:#2c0813; font-weight:600;">Mario Secure Admin</h1>
+        <p style="font-size:0.78rem; color:#6b7280; margin-top:0.2rem;">Enter your admin password to manage Babcock orders, stock, and WhatsApp alerts.</p>
+      </div>
+
+      <form id="admin-login-form" style="display:flex; flex-direction:column; gap:0.85rem;">
+        <div>
+          <label class="field-label" for="admin-password-input">ADMIN PASSWORD</label>
+          <div style="position:relative;">
+            <input type="password" id="admin-password-input" class="text-input" placeholder="Enter Mario Admin Password" required autocomplete="current-password" style="padding-right:3.5rem;">
+            <button type="button" id="btn-toggle-pw" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); font-size:0.72rem; font-weight:600; color:#6b7280;">Show</button>
+          </div>
+        </div>
+
+        <div id="admin-login-error" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; font-size:0.76rem; padding:0.55rem 0.75rem; border-radius:6px;"></div>
+
+        <button type="submit" class="btn-primary" id="btn-admin-signin" style="width:100%; padding:0.75rem; font-size:0.84rem;">Sign In to Admin Portal</button>
+      </form>
+
+      <div style="text-align:center; margin-top:1.15rem; padding-top:0.9rem; border-top:1px solid #f3f4f6;">
+        <a href="index.html" style="font-size:0.76rem; color:#2c0813; font-weight:600; text-decoration:none;">← Return to Live Storefront</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="admin-shell" id="admin-shell" style="display:none;">
 
     <!-- Collapsible Left Sidebar (Clean & Focused: No Remotion or extra 3D clutter) -->
     <aside class="admin-sidebar" id="admin-sidebar">
@@ -447,7 +476,7 @@
         </p>
         <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
           <button type="button" class="btn-outline" id="btn-cancel-logout">Cancel</button>
-          <a href="index.html" class="btn-danger" style="text-decoration:none;">Sign Out</a>
+          <button type="button" class="btn-danger" id="btn-confirm-logout">Sign Out</button>
         </div>
       </div>
     </div>

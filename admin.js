@@ -676,6 +676,87 @@
     btn.textContent = 'Send Test Message';
   });
 
-  // Boot: Fetch Live Data from SQLite API
-  refreshAllData().catch(err => console.error('Admin API load error:', err));
+  // ==========================================================================
+  // SECURE ADMIN LOGIN GATE & SESSION MANAGEMENT
+  // ==========================================================================
+  const loginGate = document.getElementById('admin-login-gate');
+  const adminShell = document.getElementById('admin-shell');
+  const loginForm = document.getElementById('admin-login-form');
+  const pwInput = document.getElementById('admin-password-input');
+  const loginError = document.getElementById('admin-login-error');
+
+  function showAdminUI() {
+    if (loginGate) loginGate.style.display = 'none';
+    if (adminShell) adminShell.style.display = 'flex';
+  }
+
+  function showLoginGate() {
+    if (adminShell) adminShell.style.display = 'none';
+    if (loginGate) loginGate.style.display = 'flex';
+  }
+
+  document.getElementById('btn-toggle-pw')?.addEventListener('click', (e) => {
+    if (!pwInput) return;
+    const isPw = pwInput.type === 'password';
+    pwInput.type = isPw ? 'text' : 'password';
+    e.currentTarget.textContent = isPw ? 'Hide' : 'Show';
+  });
+
+  loginForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btn-admin-signin');
+    if (loginError) loginError.style.display = 'none';
+    btn.disabled = true;
+    btn.textContent = 'Verifying...';
+
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pwInput.value })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (loginError) {
+          loginError.textContent = data.error || 'Incorrect password. Please try again.';
+          loginError.style.display = 'block';
+        }
+        btn.disabled = false;
+        btn.textContent = 'Sign In to Admin Portal';
+        return;
+      }
+      pwInput.value = '';
+      showAdminUI();
+      await refreshAllData();
+    } catch (err) {
+      if (loginError) {
+        loginError.textContent = 'Connection error. Please try again.';
+        loginError.style.display = 'block';
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sign In to Admin Portal';
+    }
+  });
+
+  document.getElementById('btn-confirm-logout')?.addEventListener('click', async () => {
+    await fetch('/api/admin/logout', { method: 'POST' }).catch(() => {});
+    logoutModal?.classList.remove('is-open');
+    showLoginGate();
+  });
+
+  // Boot: Check Backend Session Before Unlocking Admin UI
+  (async function bootAdmin() {
+    try {
+      const me = await apiGet('/api/admin/me');
+      if (me.authenticated) {
+        showAdminUI();
+        await refreshAllData();
+      } else {
+        showLoginGate();
+      }
+    } catch (err) {
+      showLoginGate();
+    }
+  })();
 })();

@@ -13,6 +13,8 @@ import urllib.error
 import urllib.request
 
 BASE_URL = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:3031"
+ADMIN_PASSWORD = os.environ.get("MARIO_ADMIN_PASSWORD", "Mario@2026")
+AUTH_TOKEN = None
 
 # 1x1 valid transparent PNG for real upload test
 TINY_PNG_B64 = (
@@ -21,23 +23,45 @@ TINY_PNG_B64 = (
 )
 
 
-def req(method, path, payload=None):
+def req(method, path, payload=None, use_auth=True):
     url = f"{BASE_URL}{path}"
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Content-Type": "application/json"} if data is not None else {}
+    headers = {}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    if use_auth and AUTH_TOKEN:
+        headers["Authorization"] = f"Bearer {AUTH_TOKEN}"
     r = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(r, timeout=10) as resp:
-        body = resp.read().decode("utf-8")
-        return resp.status, json.loads(body) if body else {}
+    try:
+        with urllib.request.urlopen(r, timeout=10) as resp:
+            body = resp.read().decode("utf-8")
+            return resp.status, json.loads(body) if body else {}
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="ignore")
+        try:
+            parsed = json.loads(body) if body else {}
+        except Exception:
+            parsed = {"raw": body}
+        return e.code, parsed
 
 
 def run_suite():
+    global AUTH_TOKEN
     print(f"\n=== Mario Collections Full-Stack E2E Test Suite ({BASE_URL}) ===\n")
     created_products = []
     created_orders = []
     uploaded_file = None
 
     try:
+        # 0. Verify Admin Lock (401 without login, 401 on wrong password, 200 on valid login)
+        st_unauth, _ = req("GET", "/api/orders", use_auth=False)
+        assert st_unauth == 401, f"Expected 401 on unauthenticated /api/orders, got {st_unauth}"
+        st_bad, _ = req("POST", "/api/admin/login", {"password": "wrong-password"}, use_auth=False)
+        assert st_bad == 401, f"Expected 401 on bad password, got {st_bad}"
+        st_ok, login_data = req("POST", "/api/admin/login", {"password": ADMIN_PASSWORD}, use_auth=False)
+        assert st_ok == 200 and login_data.get("token"), f"Admin login failed: {login_data}"
+        AUTH_TOKEN = login_data["token"]
+        print("[PASS] 0. Admin Password Lock Verified (401 unauth -> 401 bad pw -> 200 HMAC session)")
         # 1. Health check
         status, health = req("GET", "/api/health")
         assert status == 200 and health["status"] == "ok", f"Health failed: {health}"

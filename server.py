@@ -6,17 +6,42 @@ Babcock Orders, and File Uploads. Runs on port 3031.
 """
 
 import base64
+import hashlib
+import hmac
 import json
 import mimetypes
 import os
 import re
 import sqlite3
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timezone
+from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+ADMIN_PASSWORD = os.environ.get("MARIO_ADMIN_PASSWORD", "Mario@2026")
+SESSION_SECRET = os.environ.get("MARIO_SESSION_SECRET", f"mario-collections-hmac-{ADMIN_PASSWORD}").encode("utf-8")
+SESSION_COOKIE_NAME = "mario_admin_session"
+SESSION_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days
+
+
+def create_admin_token():
+    exp = str(int(time.time()) + SESSION_TTL_SECONDS)
+    sig = hmac.new(SESSION_SECRET, exp.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+
+
+def verify_admin_token(token):
+    if not token or "." not in token:
+        return False
+    exp_str, sig = token.split(".", 1)
+    if not exp_str.isdigit() or int(exp_str) < int(time.time()):
+        return False
+    expected = hmac.new(SESSION_SECRET, exp_str.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("MARIO_DB_PATH", os.path.join(BASE_DIR, "mario_collections.db"))
@@ -665,7 +690,7 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
@@ -673,13 +698,36 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
         self.send_response(204)
         self.end_headers()
 
-    def send_json(self, data, status=200):
+    def send_json(self, data, status=200, extra_headers=None):
         body = json.dumps(data).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if extra_headers:
+            for k, v in extra_headers:
+                self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+
+    def is_admin_authenticated(self):
+        auth_header = self.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            if verify_admin_token(auth_header[7:].strip()):
+                return True
+        cookie_header = self.headers.get("Cookie", "")
+        if cookie_header:
+            c = SimpleCookie()
+            c.load(cookie_header)
+            if SESSION_COOKIE_NAME in c:
+                if verify_admin_token(c[SESSION_COOKIE_NAME].value):
+                    return True
+        return False
+
+    def require_admin(self):
+        if not self.is_admin_authenticated():
+            self.send_json({"error": "Unauthorized — Mario Admin login required"}, status=401)
+            return False
+        return True
 
     def read_json_body(self):
         length = int(self.headers.get("Content-Length", "0"))
@@ -738,7 +786,12 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
             conn.close()
             return self.send_json([serialize_review(r) for r in rows])
 
+        if path == "/api/admin/me":
+            return self.send_json({"authenticated": self.is_admin_authenticated()})
+
         if path == "/api/whatsapp/status":
+            if not self.require_admin():
+                return
             cfg = get_whatsapp_config()
             return self.send_json({
                 "provider": "meta_cloud_api",
@@ -749,12 +802,16 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
             })
 
         if path == "/api/whatsapp/logs":
+            if not self.require_admin():
+                return
             conn = get_db()
             rows = conn.execute("SELECT * FROM whatsapp_logs ORDER BY created_at DESC, rowid DESC LIMIT 50").fetchall()
             conn.close()
             return self.send_json([serialize_wa_log(r) for r in rows])
 
         if path == "/api/orders":
+            if not self.require_admin():
+                return
             conn = get_db()
             sql = "SELECT * FROM orders WHERE 1=1"
             params = []
@@ -783,6 +840,27 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
         except Exception as exc:
             return self.send_json({"error": f"Invalid JSON body: {exc}"}, status=400)
 
+        if path == "/api/admin/login":
+            pw = str(payload.get("password") or "")
+            if not hmac.compare_digest(pw, ADMIN_PASSWORD):
+                return self.send_json({"error": "Invalid admin password"}, status=401)
+            token = create_admin_token()
+            secure_flag = "; Secure" if os.environ.get("VERCEL") else ""
+            cookie_val = f"{SESSION_COOKIE_NAME}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_TTL_SECONDS}{secure_flag}"
+            return self.send_json(
+                {"ok": True, "token": token},
+                status=200,
+                extra_headers=[("Set-Cookie", cookie_val)],
+            )
+
+        if path == "/api/admin/logout":
+            cookie_val = f"{SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+            return self.send_json(
+                {"ok": True},
+                status=200,
+                extra_headers=[("Set-Cookie", cookie_val)],
+            )
+
         if path == "/api/upload":
             data_url = payload.get("dataUrl", "")
             filename = payload.get("filename", "upload.jpg")
@@ -802,6 +880,8 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
             return self.send_json({"url": f"/uploads/{safe_name}", "filename": safe_name}, status=201)
 
         if path == "/api/products":
+            if not self.require_admin():
+                return
             title = (payload.get("title") or "").strip()
             if not title:
                 return self.send_json({"error": "Title is required"}, status=400)
@@ -937,6 +1017,8 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
             return self.send_json(order_obj, status=201)
 
         if path == "/api/whatsapp/test":
+            if not self.require_admin():
+                return
             to_phone = (payload.get("phone") or "").strip()
             msg = (payload.get("message") or "Test alert from Mario Collections x Meta WhatsApp Cloud API.").strip()
             if not to_phone:
@@ -950,6 +1032,8 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
         return self.send_json({"error": "Not found"}, status=404)
 
     def do_PATCH(self):
+        if not self.require_admin():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
@@ -1064,6 +1148,8 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
         return self.send_json({"error": "Not found"}, status=404)
 
     def do_DELETE(self):
+        if not self.require_admin():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
