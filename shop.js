@@ -407,17 +407,75 @@
 
   // Lazy-load Tesseract.js for On-Device Babcock Student ID OCR
   let tesseractReady = null;
+  let compressedStudentIdDataUrl = '';
   function loadTesseract() {
     if (window.Tesseract) return Promise.resolve(window.Tesseract);
     if (tesseractReady) return tesseractReady;
     tesseractReady = new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.crossOrigin = 'anonymous';
       s.onload = () => resolve(window.Tesseract);
       s.onerror = () => reject(new Error('OCR library unavailable'));
       document.head.appendChild(s);
     });
     return tesseractReady;
+  }
+
+  function processIdImage(file) {
+    return new Promise((resolve, reject) => {
+      const objUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          // 1. Clean compressed JPEG for crisp preview & fast Vercel upload (<300KB)
+          const maxW = 1200;
+          const scale = img.naturalWidth > maxW ? (maxW / img.naturalWidth) : 1;
+          const w = Math.max(1, Math.round(img.naturalWidth * scale));
+          const h = Math.max(1, Math.round(img.naturalHeight * scale));
+          const cPreview = document.createElement('canvas');
+          cPreview.width = w;
+          cPreview.height = h;
+          const ctxP = cPreview.getContext('2d');
+          ctxP.fillStyle = '#ffffff';
+          ctxP.fillRect(0, 0, w, h);
+          ctxP.drawImage(img, 0, 0, w, h);
+          const previewDataUrl = cPreview.toDataURL('image/jpeg', 0.86);
+
+          // 2. High-contrast grayscale canvas for much sharper Tesseract OCR
+          const ocrScale = img.naturalWidth < 900 ? Math.min(2, 1200 / Math.max(1, img.naturalWidth)) : scale;
+          const ow = Math.max(1, Math.round(img.naturalWidth * ocrScale));
+          const oh = Math.max(1, Math.round(img.naturalHeight * ocrScale));
+          const cOcr = document.createElement('canvas');
+          cOcr.width = ow;
+          cOcr.height = oh;
+          const ctxO = cOcr.getContext('2d');
+          ctxO.fillStyle = '#ffffff';
+          ctxO.fillRect(0, 0, ow, oh);
+          ctxO.drawImage(img, 0, 0, ow, oh);
+          const imgData = ctxO.getImageData(0, 0, ow, oh);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            const boosted = Math.max(0, Math.min(255, (gray - 128) * 1.45 + 128));
+            d[i] = d[i + 1] = d[i + 2] = boosted;
+          }
+          ctxO.putImageData(imgData, 0, 0);
+          const ocrDataUrl = cOcr.toDataURL('image/png');
+
+          URL.revokeObjectURL(objUrl);
+          resolve({ previewDataUrl, ocrDataUrl, width: img.naturalWidth, height: img.naturalHeight });
+        } catch (err) {
+          URL.revokeObjectURL(objUrl);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        reject(new Error('Unsupported image format — please upload a JPG or PNG photo.'));
+      };
+      img.src = objUrl;
+    });
   }
 
   function parseBabcockIdText(rawText) {
@@ -426,7 +484,7 @@
     const upper = clean.toUpperCase();
 
     const isBabcock = upper.includes('BABCOCK') || upper.includes('ILISHAN') || upper.includes('MATRIC');
-    const matricMatch = clean.match(/\b(1[5-9]|2[0-9])\s*\/\s*(\d{3,5})\b/);
+    const matricMatch = clean.match(/\b(1[5-9]|2[0-9])\s*[\/\\|]\s*(\d{3,5})\b/);
     const matric = matricMatch ? `${matricMatch[1]}/${matricMatch[2]}` : '';
 
     let course = '';
@@ -435,16 +493,15 @@
 
     for (const line of lines) {
       const mName = line.match(/^(?:FULL\s*)?NAME\s*[:\-]\s*(.+)$/i);
-      if (mName && !name) name = mName[1].replace(/[^A-Za-z\s'-]/g, '').trim();
+      if (mName && !name) name = mName[1].replace(/[^A-Za-z\s,'-]/g, '').trim();
 
       const mCourse = line.match(/^(?:COURSE|PROGRAM(?:ME)?|DEGREE)\s*[:\-]\s*(.+)$/i);
-      if (mCourse && !course) course = mCourse[1].replace(/[^A-Za-z\s&'-]/g, '').trim();
+      if (mCourse && !course) course = mCourse[1].replace(/[^A-Za-z\s&'.-]/g, '').trim();
 
       const mDept = line.match(/^(?:DEPT\.?|DEPARTMENT)\s*[:\-]\s*(.+)$/i);
-      if (mDept && !dept) dept = mDept[1].replace(/[^A-Za-z\s&'-]/g, '').trim();
+      if (mDept && !dept) dept = mDept[1].replace(/[^A-Za-z\s&'.-]/g, '').trim();
     }
 
-    // Fallback: detect known Babcock courses/departments anywhere on card
     const knownCourses = [
       'Computer Science', 'Software Engineering', 'Information Technology', 'Cyber Security',
       'Business Administration', 'Accounting', 'Economics', 'Finance', 'Marketing',
@@ -457,12 +514,11 @@
     }
     if (!dept && course) dept = course;
 
-    // Fallback name: prominent 2-3 word alpha line that isn't a header
     if (!name) {
-      const ignoreRe = /BABCOCK|UNIVERSITY|STUDENT|IDENTITY|CARD|ILISHAN|REMO|OGUN|MATRIC|DEPT|DEPARTMENT|COURSE|SCHOOL|FACULTY|VALID|EXPIR|SIGN/i;
-      const cand = lines.find(l => /^[A-Za-z][A-Za-z\s'-]{4,40}$/.test(l) && l.split(/\s+/).length >= 2 && l.split(/\s+/).length <= 4 && !ignoreRe.test(l));
+      const ignoreRe = /BABCOCK|UNIVERSITY|STUDENT|IDENTITY|CARD|ILISHAN|REMO|OGUN|MATRIC|DEPT|DEPARTMENT|COURSE|SCHOOL|FACULTY|VALID|EXPIR|SIGN|BLOOD|GROUP|SESSION/i;
+      const cand = lines.find(l => /^[A-Za-z][A-Za-z\s,'-]{4,45}$/.test(l) && l.split(/\s+/).length >= 2 && l.split(/\s+/).length <= 4 && !ignoreRe.test(l));
       if (cand) {
-        name = cand.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+        name = cand.replace(/,/g, '').split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
       }
     }
 
@@ -477,41 +533,67 @@
     setTimeout(() => {
       el.style.background = '';
       el.style.borderColor = '';
-    }, 2800);
+    }, 3000);
     return true;
   }
+
+  function resetStudentIdUI() {
+    compressedStudentIdDataUrl = '';
+    const inp = document.getElementById('sf-student-id');
+    const wrap = document.getElementById('sf-student-id-preview-wrap');
+    const preview = document.getElementById('sf-student-id-preview');
+    const statusEl = document.getElementById('sf-id-scan-status');
+    if (inp) inp.value = '';
+    if (wrap) wrap.style.display = 'none';
+    if (preview) preview.src = '';
+    if (statusEl) statusEl.style.display = 'none';
+  }
+
+  document.getElementById('btn-clear-student-id')?.addEventListener('click', resetStudentIdUI);
 
   // Live Preview + Automatic OCR Scan for Babcock Student ID Card Photo
   document.getElementById('sf-student-id')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
+    const wrap = document.getElementById('sf-student-id-preview-wrap');
     const preview = document.getElementById('sf-student-id-preview');
+    const metaEl = document.getElementById('sf-student-id-meta');
     const statusEl = document.getElementById('sf-id-scan-status');
     if (!preview) return;
     if (!file) {
-      preview.style.display = 'none';
-      preview.src = '';
-      if (statusEl) statusEl.style.display = 'none';
+      resetStudentIdUI();
       return;
     }
 
-    const dataUrl = await new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (ev) => resolve(ev.target.result);
-      reader.readAsDataURL(file);
-    });
-    preview.src = dataUrl;
-    preview.style.display = 'block';
+    // 1. Show instant preview right away
+    let ocrTarget = '';
+    try {
+      const processed = await processIdImage(file);
+      compressedStudentIdDataUrl = processed.previewDataUrl;
+      ocrTarget = processed.ocrDataUrl;
+      preview.src = processed.previewDataUrl;
+      if (wrap) wrap.style.display = 'block';
+      if (metaEl) metaEl.textContent = `${file.name} (${processed.width}×${processed.height})`;
+    } catch (imgErr) {
+      // Fallback for non-canvas-decodable format (e.g. HEIC)
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.style.background = '#fef2f2';
+        statusEl.style.color = '#991b1b';
+        statusEl.textContent = '⚠️ Could not preview this format (e.g. HEIC). Please upload a JPG or PNG photo of your Student ID.';
+      }
+      return;
+    }
 
     if (statusEl) {
       statusEl.style.display = 'block';
       statusEl.style.background = '#eff6ff';
       statusEl.style.color = '#1d4ed8';
-      statusEl.textContent = '🔍 Scanning Babcock Student ID Card to auto-fill your details...';
+      statusEl.textContent = '🔍 Loading ID scanner & reading Babcock Student ID...';
     }
 
     try {
       const Tesseract = await loadTesseract();
-      const result = await Tesseract.recognize(dataUrl, 'eng', {
+      const result = await Tesseract.recognize(ocrTarget, 'eng', {
         logger: (m) => {
           if (statusEl && m.status === 'recognizing text' && typeof m.progress === 'number') {
             statusEl.textContent = `🔍 Scanning Student ID Card... ${Math.round(m.progress * 100)}%`;
@@ -530,11 +612,11 @@
         if (filled.length > 0) {
           statusEl.style.background = '#dcfce7';
           statusEl.style.color = '#166534';
-          statusEl.textContent = `✓ ${parsed.isBabcock ? 'Babcock ID Verified' : 'ID Scanned'} — Auto-filled: ${filled.join(', ')}. Please review below.`;
+          statusEl.textContent = `✓ ${parsed.isBabcock ? 'Babcock ID Verified' : 'ID Scanned'} — Auto-filled: ${filled.join(', ')}. Review below.`;
         } else {
           statusEl.style.background = '#fef3c7';
           statusEl.style.color = '#92400e';
-          statusEl.textContent = '🪪 ID Photo Attached for Mario\'s verification — please confirm or type your details below.';
+          statusEl.textContent = '🪪 ID Photo Attached for Mario\'s verification — text was faint, please confirm details below.';
         }
       }
     } catch (_) {
@@ -824,8 +906,24 @@
       return '';
     }
 
+    const uploadStudentId = async () => {
+      if (compressedStudentIdDataUrl) {
+        const upRes = await fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: studentIdFile?.name || 'student-id.jpg', dataUrl: compressedStudentIdDataUrl })
+        });
+        if (upRes.ok) {
+          const upJson = await upRes.json();
+          return upJson.url || compressedStudentIdDataUrl;
+        }
+        return compressedStudentIdDataUrl;
+      }
+      return uploadFileToApi(studentIdFile);
+    };
+
     const [studentIdUrl, receiptUrl] = await Promise.all([
-      uploadFileToApi(studentIdFile),
+      uploadStudentId(),
       uploadFileToApi(receiptFile)
     ]);
 
@@ -913,8 +1011,7 @@
     btn.disabled = false;
     btn.textContent = 'SIGN AGREEMENT & SUBMIT BOOKING';
     document.getElementById('shop-babcock-form').reset();
-    const idPrev = document.getElementById('sf-student-id-preview');
-    if (idPrev) { idPrev.style.display = 'none'; idPrev.src = ''; }
+    resetStudentIdUI();
     loadProducts();
   });
 
