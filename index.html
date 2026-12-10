@@ -98,8 +98,12 @@
               <button type="button" class="dr-mode-tab" id="dr-btn-buy">Buy Outright</button>
             </div>
             <div class="dr-size-row">
-              <span class="dr-label">SELECT SIZE:</span>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
+                <span class="dr-label" style="margin-bottom:0;">SELECT SIZE:</span>
+                <button type="button" id="btn-open-size-guide" style="font-size:0.7rem; font-weight:700; color:#2c0813; text-decoration:underline; cursor:pointer; background:none; border:none; padding:0;">📏 Size Guide &amp; Fit Finder</button>
+              </div>
               <div class="dr-size-chips" id="dr-size-chips"></div>
+              <input type="text" id="dr-custom-measure" placeholder='Optional fit note / manual measurements (e.g. Chest 40", Waist 33")' style="width:100%; margin-top:0.45rem; padding:0.4rem 0.6rem; border:1px solid #dfd7c5; background:#fff; font-size:0.74rem; border-radius:2px;">
             </div>
             <div style="margin-top:0.65rem; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
               <button type="button" id="btn-add-to-bag" style="background:#faf5ea; color:#2c0813; border:1px solid #2c0813; padding:0.42rem 0.75rem; font-size:0.72rem; font-weight:700; border-radius:2px; cursor:pointer;">+ ADD TO BAG</button>
@@ -360,6 +364,61 @@
     </div>
   </div>
 
-  <script src="shop.js?v=6"></script>
+  <!-- INTERACTIVE SIZE GUIDE & SMART FIT FINDER MODAL -->
+  <div class="drawer-overlay" id="size-guide-modal" aria-hidden="true" style="align-items:center; justify-content:center; z-index:9999;">
+    <div class="drawer-backdrop" id="size-guide-backdrop"></div>
+    <div style="position:relative; z-index:2; width:94%; max-width:640px; max-height:88vh; overflow-y:auto; background:#faf5ea; border:1px solid #dfd7c5; border-radius:6px; padding:1.4rem 1.5rem; box-shadow:0 24px 60px rgba(44,8,19,0.25);">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; margin-bottom:1rem;">
+        <div>
+          <span class="drawer-eyebrow">MARIO COLLECTIONS • TAILORING STANDARD</span>
+          <h2 class="drawer-title" style="font-size:1.3rem;">Size Guide &amp; Fit Finder</h2>
+        </div>
+        <button type="button" class="drawer-close" id="btn-close-size-guide">✕</button>
+      </div>
+
+      <!-- Category Tabs + Unit Switcher (in / cm) -->
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:1rem;">
+        <div id="sg-cat-tabs" style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+          <button type="button" class="mode-btn is-active" data-sg="suits" style="padding:0.35rem 0.7rem; font-size:0.72rem;">Suits &amp; Male Trad</button>
+          <button type="button" class="mode-btn" data-sg="gowns" style="padding:0.35rem 0.7rem; font-size:0.72rem;">Gowns &amp; Female Trad</button>
+          <button type="button" class="mode-btn" data-sg="shoes" style="padding:0.35rem 0.7rem; font-size:0.72rem;">Shoes</button>
+        </div>
+        <div id="sg-unit-toggle" style="display:inline-flex; border:1px solid #2c0813; border-radius:3px; overflow:hidden;">
+          <button type="button" class="sg-unit-btn is-active" data-unit="in" style="padding:0.28rem 0.65rem; font-size:0.72rem; font-weight:700; background:#2c0813; color:#fff; cursor:pointer;">Inches (in)</button>
+          <button type="button" class="sg-unit-btn" data-unit="cm" style="padding:0.28rem 0.65rem; font-size:0.72rem; font-weight:700; background:#fff; color:#2c0813; cursor:pointer;">CM</button>
+        </div>
+      </div>
+
+      <!-- Smart Fit Finder Calculator -->
+      <div style="background:#fff; border:1px solid #dfd7c5; border-radius:5px; padding:0.9rem 1rem; margin-bottom:1rem;">
+        <div style="font-size:0.7rem; font-weight:700; letter-spacing:0.06em; color:#2c0813; margin-bottom:0.55rem;">🎯 SMART FIT FINDER — ENTER YOUR MEASUREMENTS</div>
+        <div id="sg-calc-inputs" style="display:grid; grid-template-columns:1fr 1fr auto; gap:0.5rem; align-items:end;">
+          <div>
+            <label id="sg-lbl-1" style="display:block; font-size:0.68rem; color:#6b7280; font-weight:600; margin-bottom:2px;">Chest (in)</label>
+            <input type="number" step="0.5" id="sg-in-1" placeholder="e.g. 40" style="width:100%; padding:0.45rem 0.6rem; border:1px solid #dfd7c5; font-size:0.8rem; border-radius:3px;">
+          </div>
+          <div id="sg-in-2-wrap">
+            <label id="sg-lbl-2" style="display:block; font-size:0.68rem; color:#6b7280; font-weight:600; margin-bottom:2px;">Waist (in)</label>
+            <input type="number" step="0.5" id="sg-in-2" placeholder="e.g. 34" style="width:100%; padding:0.45rem 0.6rem; border:1px solid #dfd7c5; font-size:0.8rem; border-radius:3px;">
+          </div>
+          <button type="button" id="btn-sg-calc" style="background:#2c0813; color:#fff; padding:0.5rem 0.9rem; font-size:0.74rem; font-weight:700; border-radius:3px; cursor:pointer; white-space:nowrap;">Find My Size</button>
+        </div>
+        <div id="sg-calc-result" style="display:none; margin-top:0.65rem; padding:0.55rem 0.75rem; background:#dcfce7; border:1px solid #86efac; border-radius:4px; color:#166534; font-size:0.78rem; display:none; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;"></div>
+      </div>
+
+      <!-- Measurement Table -->
+      <div style="overflow-x:auto; background:#fff; border:1px solid #dfd7c5; border-radius:5px; margin-bottom:1rem;">
+        <table id="sg-table" style="width:100%; border-collapse:collapse; font-size:0.76rem; text-align:left;"></table>
+      </div>
+
+      <!-- How to Measure Guide -->
+      <div style="background:#fff; border:1px solid #dfd7c5; border-radius:5px; padding:0.85rem 1rem; font-size:0.74rem; color:#474139; line-height:1.5;">
+        <strong style="display:block; color:#2c0813; font-size:0.72rem; letter-spacing:0.05em; margin-bottom:0.35rem;">HOW TO MEASURE AT HOME (USE A SOFT TAPE)</strong>
+        <div id="sg-how-to-measure"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="shop.js?v=7"></script>
 </body>
 </html>

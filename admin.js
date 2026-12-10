@@ -603,20 +603,48 @@
   const categoryRuleNote = document.getElementById('category-rule-note');
 
   const SIZE_PRESETS = {
-    'Accessories': { chips: ['One Size'], note: 'Accessories automatically lock to One Size.' },
-    'Fans': { chips: ['One Size'], note: 'Hand fans automatically lock to One Size.' },
-    'Shoes': { chips: ['EU 41', 'EU 42', 'EU 43', 'EU 44', 'EU 45'], note: 'Footwear displays European shoe sizing.' },
-    'Gowns': { chips: ['UK 8', 'UK 10', 'UK 12', 'UK 14'], note: 'Gowns display UK dress sizing.' },
-    'Female Traditional': { chips: ['UK 8', 'UK 10', 'UK 12', 'UK 14'], note: 'Female Traditional displays UK sizing.' },
-    'default': { chips: ['48-50', '50-52', '52-54', 'XL'], note: 'Suits & Male Traditional display bespoke chest/waist sizing.' }
+    'Accessories': { chips: ['One Size'], note: 'Accessories default to One Size (or add manual sizes below).' },
+    'Fans': { chips: ['One Size'], note: 'Hand fans default to One Size (or add manual sizes below).' },
+    'Shoes': { chips: ['EU 40', 'EU 41', 'EU 42', 'EU 43', 'EU 44', 'EU 45', 'EU 46'], note: 'Footwear displays EU sizing mapped to UK/US/cm in the student Size Guide.' },
+    'Gowns': { chips: ['UK 6 (XS)', 'UK 8 (S)', 'UK 10 (M)', 'UK 12 (L)', 'UK 14 (XL)', 'UK 16 (XXL)'], note: 'Gowns display UK/International dress sizing + Bust/Waist/Hip Size Guide.' },
+    'Female Traditional': { chips: ['UK 8 (S)', 'UK 10 (M)', 'UK 12 (L)', 'UK 14 (XL)', 'UK 16 (XXL)'], note: 'Female Traditional displays UK/International sizing + Bust/Waist/Hip chart.' },
+    'default': { chips: ['46 (S)', '48-50 (M)', '50-52 (L)', '52-54 (XL)', '56 (XXL)'], note: 'Suits & Male Traditional display EU/International sizing + Chest/Waist/Shoulder chart.' }
   };
 
   compCategory?.addEventListener('change', () => {
     const preset = SIZE_PRESETS[compCategory.value] || SIZE_PRESETS.default;
     sizeChipsBox.innerHTML = preset.chips.map((sz, i) =>
-      `<label class="chip-check"><input type="checkbox" value="${sz}" ${i === 0 || sz === '50-52' ? 'checked' : ''}><span>${sz}</span></label>`
+      `<label class="chip-check"><input type="checkbox" value="${sz}" ${i === 0 || sz.includes('50-52') ? 'checked' : ''}><span>${sz}</span></label>`
     ).join('');
     categoryRuleNote.textContent = preset.note;
+  });
+
+  // Manual / Custom Size Entry for Mario Admin
+  function addCustomSizeChip() {
+    const input = document.getElementById('comp-custom-size');
+    const raw = (input?.value || '').trim();
+    if (!raw || !sizeChipsBox) return;
+    const parts = raw.split(',').map(s => s.trim()).filter(Boolean);
+    parts.forEach(sz => {
+      const existing = Array.from(sizeChipsBox.querySelectorAll('input')).find(i => i.value.toLowerCase() === sz.toLowerCase());
+      if (existing) {
+        existing.checked = true;
+      } else {
+        const lbl = document.createElement('label');
+        lbl.className = 'chip-check';
+        lbl.innerHTML = `<input type="checkbox" value="${sz.replace(/"/g, '&quot;')}" checked><span>${sz}</span>`;
+        sizeChipsBox.appendChild(lbl);
+      }
+    });
+    input.value = '';
+  }
+
+  document.getElementById('btn-add-custom-size')?.addEventListener('click', addCustomSizeChip);
+  document.getElementById('comp-custom-size')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addCustomSizeChip();
+    }
   });
 
   const compInStock = document.getElementById('comp-in-stock');
@@ -648,6 +676,10 @@
 
     const listingType = compListingType?.value || 'both';
     const checkedSizes = Array.from(sizeChipsBox.querySelectorAll('input:checked')).map(el => el.value);
+    const fitProfile = document.getElementById('comp-fit-profile')?.value || '';
+    const measureNote = (document.getElementById('comp-measure-note')?.value || '').trim();
+    const fitSuffix = [fitProfile ? `Fit: ${fitProfile}` : '', measureNote ? `Measurements: ${measureNote}` : ''].filter(Boolean).join(' • ');
+    const finalDesc = (desc || 'Bespoke piece available for Babcock campus rental or outright purchase.') + (fitSuffix ? ` (${fitSuffix})` : '');
     const payload = {
       title,
       category: compCategory.value,
@@ -657,9 +689,9 @@
       deposit: listingType === 'buy_only' ? 0 : parseInt(document.getElementById('comp-deposit').value || '0', 10),
       qty: parseInt(document.getElementById('comp-qty').value || '1', 10),
       inStock: isDraft ? false : compInStock.checked,
-      sizes: checkedSizes.length ? checkedSizes : ['50-52'],
+      sizes: checkedSizes.length ? checkedSizes : ['50-52 (L)'],
       image: uploadedCoverUrl || 'assets/red-suit-shop.jpg',
-      desc: desc || 'Bespoke piece available for Babcock campus rental or outright purchase.'
+      desc: finalDesc
     };
 
     const created = await apiPost('/api/products', payload);

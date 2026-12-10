@@ -1024,9 +1024,11 @@
       ? bag.reduce((s, b) => s + (b.mode === 'rent' ? b.deposit : 0), 0)
       : (isRent ? selectedProduct.deposit : 0);
     const total = amountPaid + cautionFeePaid;
+    const customMeasure = (document.getElementById('dr-custom-measure')?.value || '').trim();
+    const sizeLabel = customMeasure ? `${selectedSize} • ${customMeasure}` : selectedSize;
     const outfitSummary = isBundleCheckout
       ? bag.map(b => `${b.title} (${b.size})`).join(' + ')
-      : `${selectedProduct.title} (${selectedSize})`;
+      : `${selectedProduct.title} (${sizeLabel})`;
     const itemsPayload = isBundleCheckout
       ? bag.map(b => ({ productId: b.productId, mode: b.mode }))
       : [{ productId: selectedProduct.id, mode: selectedBookingMode }];
@@ -1108,4 +1110,170 @@
   saveBag();
   loadSettings();
   loadProducts().catch(err => console.error('Shop API load error:', err));
+
+  // ==========================================================================
+  // INTERACTIVE SIZE GUIDE, UNIT SWITCHER (IN / CM) & SMART FIT FINDER
+  // ==========================================================================
+  const sgModal = document.getElementById('size-guide-modal');
+  let sgCat = 'suits';
+  let sgUnit = 'in';
+
+  const SG_DATA = {
+    suits: {
+      headers: ['Mario / EU Size', 'Intl', 'Chest', 'Waist', 'Shoulder', 'Sleeve'],
+      rows: [
+        { label: '46 (S)', intl: 'S', chest: [36, 38], waist: [29, 31], shoulder: [17, 17.5], sleeve: [24, 24.5] },
+        { label: '48-50 (M)', intl: 'M', chest: [38, 40], waist: [31, 33], shoulder: [17.5, 18.2], sleeve: [24.5, 25] },
+        { label: '50-52 (L)', intl: 'L', chest: [40, 42], waist: [33, 35], shoulder: [18.2, 19], sleeve: [25, 25.8] },
+        { label: '52-54 (XL)', intl: 'XL', chest: [42, 45], waist: [35, 38], shoulder: [19, 19.8], sleeve: [25.8, 26.5] },
+        { label: '56 (XXL)', intl: 'XXL', chest: [45, 48], waist: [38, 41], shoulder: [19.8, 20.8], sleeve: [26.5, 27.2] }
+      ],
+      howTo: '• <strong>Chest:</strong> Measure around the fullest part of your chest under the arms, keeping the tape level.<br>• <strong>Waist:</strong> Measure around your natural waistline where your suit trousers sit.<br>• <strong>Between sizes?</strong> Choose the larger size for a comfortable Babcock event fit or add your exact measurements in the Fit Note box.'
+    },
+    gowns: {
+      headers: ['UK Size', 'US', 'Intl', 'Bust', 'Waist', 'Hips'],
+      rows: [
+        { label: 'UK 6 (XS)', us: '2', intl: 'XS', bust: [31, 32.5], waist: [24, 25.5], hips: [34, 35.5] },
+        { label: 'UK 8 (S)', us: '4', intl: 'S', bust: [32.5, 34.5], waist: [25.5, 27.5], hips: [35.5, 37.5] },
+        { label: 'UK 10 (M)', us: '6', intl: 'M', bust: [34.5, 36.5], waist: [27.5, 29.5], hips: [37.5, 39.5] },
+        { label: 'UK 12 (L)', us: '8', intl: 'L', bust: [36.5, 38.5], waist: [29.5, 31.5], hips: [39.5, 41.5] },
+        { label: 'UK 14 (XL)', us: '10', intl: 'XL', bust: [38.5, 41], waist: [31.5, 34], hips: [41.5, 44] },
+        { label: 'UK 16 (XXL)', us: '12', intl: 'XXL', bust: [41, 43.5], waist: [34, 36.5], hips: [44, 46.5] }
+      ],
+      howTo: '• <strong>Bust:</strong> Measure around the fullest part of your bust wearing a well-fitting bra.<br>• <strong>Waist:</strong> Measure around the narrowest part of your natural waist.<br>• <strong>Hips:</strong> Stand with feet together and measure around the fullest part of your hips.'
+    },
+    shoes: {
+      headers: ['EU Size', 'UK', 'US', 'Foot Length'],
+      rows: [
+        { label: 'EU 40', uk: '6.5', us: '7.5', foot: [9.8, 10.0] },
+        { label: 'EU 41', uk: '7.5', us: '8.5', foot: [10.0, 10.2] },
+        { label: 'EU 42', uk: '8', us: '9', foot: [10.3, 10.5] },
+        { label: 'EU 43', uk: '9', us: '10', foot: [10.6, 10.8] },
+        { label: 'EU 44', uk: '9.5', us: '10.5', foot: [10.8, 11.1] },
+        { label: 'EU 45', uk: '10.5', us: '11.5', foot: [11.1, 11.4] },
+        { label: 'EU 46', uk: '11', us: '12', foot: [11.4, 11.7] }
+      ],
+      howTo: '• Stand flat on a sheet of paper with your heel against a wall, mark the tip of your longest toe, and measure the distance in inches or centimeters.'
+    }
+  };
+
+  function fmtRange(pair) {
+    if (sgUnit === 'cm') {
+      return `${(pair[0] * 2.54).toFixed(0)}–${(pair[1] * 2.54).toFixed(0)} cm`;
+    }
+    return `${pair[0]}–${pair[1]}"`;
+  }
+
+  function renderSizeGuide() {
+    const cfg = SG_DATA[sgCat] || SG_DATA.suits;
+    document.querySelectorAll('#sg-cat-tabs .mode-btn').forEach(b => b.classList.toggle('is-active', b.dataset.sg === sgCat));
+    document.querySelectorAll('.sg-unit-btn').forEach(b => {
+      const act = b.dataset.unit === sgUnit;
+      b.style.background = act ? '#2c0813' : '#fff';
+      b.style.color = act ? '#fff' : '#2c0813';
+    });
+
+    const lbl1 = document.getElementById('sg-lbl-1');
+    const lbl2 = document.getElementById('sg-lbl-2');
+    const wrap2 = document.getElementById('sg-in-2-wrap');
+    const in1 = document.getElementById('sg-in-1');
+    const in2 = document.getElementById('sg-in-2');
+    const u = sgUnit === 'cm' ? 'cm' : 'in';
+
+    if (sgCat === 'shoes') {
+      lbl1.textContent = `Foot Length (${u})`;
+      in1.placeholder = sgUnit === 'cm' ? 'e.g. 27' : 'e.g. 10.6';
+      wrap2.style.display = 'none';
+    } else if (sgCat === 'gowns') {
+      lbl1.textContent = `Bust (${u})`;
+      lbl2.textContent = `Waist (${u})`;
+      in1.placeholder = sgUnit === 'cm' ? 'e.g. 92' : 'e.g. 36';
+      in2.placeholder = sgUnit === 'cm' ? 'e.g. 74' : 'e.g. 29';
+      wrap2.style.display = 'block';
+    } else {
+      lbl1.textContent = `Chest (${u})`;
+      lbl2.textContent = `Waist (${u})`;
+      in1.placeholder = sgUnit === 'cm' ? 'e.g. 104' : 'e.g. 41';
+      in2.placeholder = sgUnit === 'cm' ? 'e.g. 86' : 'e.g. 34';
+      wrap2.style.display = 'block';
+    }
+
+    const table = document.getElementById('sg-table');
+    const thead = `<thead style="background:#2c0813; color:#fff;"><tr>${cfg.headers.map(h => `<th style="padding:0.55rem 0.65rem; font-weight:600;">${h}</th>`).join('')}</tr></thead>`;
+    const tbody = cfg.rows.map((r, idx) => {
+      const bg = idx % 2 === 0 ? '#fff' : '#faf5ea';
+      if (sgCat === 'suits') {
+        return `<tr style="background:${bg}; border-bottom:1px solid #ebe3d3;"><td style="padding:0.5rem 0.65rem; font-weight:700; color:#2c0813;">${r.label}</td><td style="padding:0.5rem 0.65rem;">${r.intl}</td><td style="padding:0.5rem 0.65rem;">${fmtRange(r.chest)}</td><td style="padding:0.5rem 0.65rem;">${fmtRange(r.waist)}</td><td style="padding:0.5rem 0.65rem;">${fmtRange(r.shoulder)}</td><td style="padding:0.5rem 0.65rem;">${fmtRange(r.sleeve)}</td></tr>`;
+      }
+      if (sgCat === 'gowns') {
+        return `<tr style="background:${bg}; border-bottom:1px solid #ebe3d3;"><td style="padding:0.5rem 0.65rem; font-weight:700; color:#2c0813;">${r.label}</td><td style="padding:0.5rem 0.65rem;">${r.us}</td><td style="padding:0.5rem 0.65rem;">${r.intl}</td><td style="padding:0.5rem 0.65rem;">${fmtRange(r.bust)}</td><td style="padding:0.5rem 0.65rem;">${fmtRange(r.waist)}</td><td style="padding:0.5rem 0.65rem;">${fmtRange(r.hips)}</td></tr>`;
+      }
+      return `<tr style="background:${bg}; border-bottom:1px solid #ebe3d3;"><td style="padding:0.5rem 0.65rem; font-weight:700; color:#2c0813;">${r.label}</td><td style="padding:0.5rem 0.65rem;">${r.uk}</td><td style="padding:0.5rem 0.65rem;">${r.us}</td><td style="padding:0.5rem 0.65rem;">${fmtRange(r.foot)}</td></tr>`;
+    }).join('');
+    table.innerHTML = thead + `<tbody>${tbody}</tbody>`;
+    document.getElementById('sg-how-to-measure').innerHTML = cfg.howTo;
+    const resEl = document.getElementById('sg-calc-result');
+    if (resEl) resEl.style.display = 'none';
+  }
+
+  document.getElementById('btn-open-size-guide')?.addEventListener('click', () => {
+    const cat = selectedProduct?.category || 'Suits';
+    if (cat === 'Shoes') sgCat = 'shoes';
+    else if (cat === 'Gowns' || cat === 'Female Traditional') sgCat = 'gowns';
+    else sgCat = 'suits';
+    renderSizeGuide();
+    sgModal?.classList.add('is-open');
+  });
+  document.getElementById('btn-close-size-guide')?.addEventListener('click', () => sgModal?.classList.remove('is-open'));
+  document.getElementById('size-guide-backdrop')?.addEventListener('click', () => sgModal?.classList.remove('is-open'));
+
+  document.querySelectorAll('#sg-cat-tabs .mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => { sgCat = btn.dataset.sg; renderSizeGuide(); });
+  });
+  document.querySelectorAll('.sg-unit-btn').forEach(btn => {
+    btn.addEventListener('click', () => { sgUnit = btn.dataset.unit; renderSizeGuide(); });
+  });
+
+  document.getElementById('btn-sg-calc')?.addEventListener('click', () => {
+    const raw1 = parseFloat(document.getElementById('sg-in-1')?.value || '');
+    const raw2 = parseFloat(document.getElementById('sg-in-2')?.value || '');
+    const resEl = document.getElementById('sg-calc-result');
+    if (!raw1 || Number.isNaN(raw1)) {
+      if (resEl) {
+        resEl.style.display = 'flex';
+        resEl.innerHTML = `<span>Please enter your measurement first to calculate your size.</span>`;
+      }
+      return;
+    }
+    const v1 = sgUnit === 'cm' ? (raw1 / 2.54) : raw1;
+    const v2 = !Number.isNaN(raw2) ? (sgUnit === 'cm' ? (raw2 / 2.54) : raw2) : null;
+    const rows = SG_DATA[sgCat].rows;
+    let best = rows[rows.length - 1];
+    for (const r of rows) {
+      if (sgCat === 'shoes' && v1 <= r.foot[1]) { best = r; break; }
+      if (sgCat === 'gowns' && v1 <= r.bust[1] && (!v2 || v2 <= r.waist[1] + 1)) { best = r; break; }
+      if (sgCat === 'suits' && v1 <= r.chest[1] && (!v2 || v2 <= r.waist[1] + 1)) { best = r; break; }
+    }
+
+    const noteText = sgCat === 'shoes'
+      ? `Foot ${raw1}${sgUnit}`
+      : `${sgCat === 'gowns' ? 'Bust' : 'Chest'} ${raw1}${sgUnit}${raw2 ? `, Waist ${raw2}${sgUnit}` : ''}`;
+
+    if (resEl) {
+      resEl.style.display = 'flex';
+      resEl.innerHTML = `
+        <span>✓ Recommended Size: <strong>${best.label}</strong> (${noteText})</span>
+        <button type="button" id="btn-apply-sg-size" style="background:#166534; color:#fff; padding:0.3rem 0.65rem; border-radius:3px; font-size:0.72rem; font-weight:700; cursor:pointer;">Apply to Order</button>
+      `;
+      document.getElementById('btn-apply-sg-size')?.addEventListener('click', () => {
+        const cmInput = document.getElementById('dr-custom-measure');
+        if (cmInput) cmInput.value = `Rec: ${best.label} (${noteText})`;
+        // Also select matching chip if available
+        const chips = Array.from(document.querySelectorAll('#dr-size-chips .dr-size-btn'));
+        const matchChip = chips.find(c => best.label.toLowerCase().includes(c.dataset.sz.toLowerCase()) || c.dataset.sz.toLowerCase().includes(best.label.split(' ')[0].toLowerCase()));
+        if (matchChip) matchChip.click();
+        sgModal?.classList.remove('is-open');
+      });
+    }
+  });
 })();

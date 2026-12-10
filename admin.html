@@ -424,14 +424,36 @@
                 </select>
 
                 <div id="size-matrix-box" style="margin-top:1rem;">
-                  <label class="field-label">AVAILABLE SIZES</label>
+                  <label class="field-label">AVAILABLE SIZES (TAP TO SELECT)</label>
                   <div class="size-chips-wrap" id="comp-size-chips">
-                    <label class="chip-check"><input type="checkbox" value="48-50"><span>48–50</span></label>
-                    <label class="chip-check"><input type="checkbox" value="50-52" checked><span>50–52</span></label>
-                    <label class="chip-check"><input type="checkbox" value="52-54"><span>52–54</span></label>
-                    <label class="chip-check"><input type="checkbox" value="XL"><span>XL</span></label>
+                    <label class="chip-check"><input type="checkbox" value="46 (S)"><span>46 (S)</span></label>
+                    <label class="chip-check"><input type="checkbox" value="48-50 (M)"><span>48–50 (M)</span></label>
+                    <label class="chip-check"><input type="checkbox" value="50-52 (L)" checked><span>50–52 (L)</span></label>
+                    <label class="chip-check"><input type="checkbox" value="52-54 (XL)"><span>52–54 (XL)</span></label>
+                    <label class="chip-check"><input type="checkbox" value="56 (XXL)"><span>56 (XXL)</span></label>
                   </div>
-                  <p class="smart-rule-note" id="category-rule-note">Suits & Traditional wear display bespoke chest/waist sizing.</p>
+
+                  <div style="display:flex; gap:0.4rem; margin-top:0.65rem;">
+                    <input type="text" id="comp-custom-size" class="text-input" placeholder="Add manual size (e.g. 38R, UK 16, Chest 44&quot;)" style="flex:1; padding:0.4rem 0.6rem; font-size:0.76rem;">
+                    <button type="button" id="btn-add-custom-size" class="btn-outline" style="padding:0.4rem 0.75rem; font-size:0.74rem; white-space:nowrap;">+ Add Size</button>
+                  </div>
+
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem; margin-top:0.7rem;">
+                    <div>
+                      <label class="field-label" for="comp-fit-profile">FIT PROFILE</label>
+                      <select id="comp-fit-profile" class="select-input" style="font-size:0.76rem; padding:0.4rem 0.5rem;">
+                        <option value="Tailored / True to Size">Tailored / True to Size</option>
+                        <option value="Slim Fit">Slim Fit (Size up if between)</option>
+                        <option value="Relaxed / Flowy">Relaxed / Flowy</option>
+                        <option value="Corseted / Adjustable">Corseted / Adjustable</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label" for="comp-measure-note">GARMENT SPEC (OPTIONAL)</label>
+                      <input type="text" id="comp-measure-note" class="text-input" placeholder='e.g. Chest 40", Waist 33"' style="font-size:0.76rem; padding:0.4rem 0.5rem;">
+                    </div>
+                  </div>
+                  <p class="smart-rule-note" id="category-rule-note" style="margin-top:0.45rem;">Suits &amp; Traditional wear display EU/International sizing + live student Size Guide.</p>
                 </div>
               </div>
 
@@ -746,6 +768,6 @@
     </div>
   </div>
 
-  <script src="admin.js?v=5"></script>
+  <script src="admin.js?v=6"></script>
 </body>
 </html>
