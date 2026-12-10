@@ -32,7 +32,8 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <input type="search" id="shop-search" placeholder="Search outfits...">
         </div>
-        <a href="admin.html" class="admin-switch-btn">Admin Portal</a>
+        <button type="button" id="btn-open-tracker" class="admin-switch-btn" style="background:transparent; color:#2c0813; border:1px solid #2c0813; cursor:pointer;">Track Order</button>
+        <button type="button" id="btn-open-bag" class="admin-switch-btn" style="cursor:pointer;">🛍️ Bag (<span id="bag-count">0</span>)</button>
       </div>
     </div>
   </header>
@@ -51,6 +52,7 @@
           <button type="button" class="mode-btn is-active" data-mode="all">All Listings</button>
           <button type="button" class="mode-btn" data-mode="buy_only">Buy Only</button>
           <button type="button" class="mode-btn" data-mode="rent">Rentals</button>
+          <button type="button" class="mode-btn" data-mode="saved">♥ Saved</button>
         </div>
       </div>
 
@@ -99,7 +101,23 @@
               <span class="dr-label">SELECT SIZE:</span>
               <div class="dr-size-chips" id="dr-size-chips"></div>
             </div>
+            <div style="margin-top:0.65rem; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+              <button type="button" id="btn-add-to-bag" style="background:#faf5ea; color:#2c0813; border:1px solid #2c0813; padding:0.42rem 0.75rem; font-size:0.72rem; font-weight:700; border-radius:2px; cursor:pointer;">+ ADD TO BAG</button>
+              <span id="dr-bag-feedback" style="font-size:0.72rem; color:#166534; font-weight:600; display:none;">✓ Added to Bag</span>
+            </div>
           </div>
+        </div>
+
+        <div id="dr-out-of-stock-banner" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:0.75rem 0.9rem; border-radius:4px; font-size:0.8rem; font-weight:600; margin-bottom:1rem;">
+          This piece is currently Out of Stock. Check back soon or message Mario Collections on WhatsApp for restock dates.
+        </div>
+
+        <div id="dr-bundle-banner" style="display:none; background:#fff; border:1.5px solid #2c0813; padding:0.75rem 0.9rem; border-radius:4px; margin-bottom:1rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
+            <strong style="font-size:0.76rem; color:#2c0813; letter-spacing:0.04em;">🛍️ CHECKING OUT MULTI-ITEM BAG</strong>
+            <button type="button" id="btn-clear-bundle-mode" style="font-size:0.7rem; color:#991b1b; font-weight:600;">Switch to Single Item</button>
+          </div>
+          <div id="dr-bundle-items-list" style="font-size:0.76rem; color:#474139; line-height:1.5;"></div>
         </div>
 
         <!-- Transparent Price & Caution Fee Disclosure -->
@@ -123,7 +141,7 @@
           <div class="step-label">STEP 1: DIRECT BANK TRANSFER (NO PAYSTACK FEES)</div>
           <div class="bank-row">
             <div>
-              <strong>Access Bank</strong> • Mario Collections<br>
+              <strong id="shop-bank-name">Access Bank</strong> • <span id="shop-bank-acct-name">Mario Collections</span><br>
               <span class="acct-num" id="shop-acct-num">1426460511</span>
             </div>
             <button type="button" class="btn-copy" id="shop-copy-acct">COPY ACCT</button>
@@ -135,7 +153,7 @@
           <div class="step-label" id="sf-form-heading">STEP 2: MARIO COLLECTIONS × BABCOCK INVESTMENT GROUP RENTAL AGREEMENT</div>
 
           <input type="text" id="sf-name" placeholder="Full Name (e.g. Testimony Osamudiamen)" required>
-          <div class="form-row-2">
+          <div class="form-row-2" id="sf-academic-row">
             <input type="text" id="sf-course" placeholder="Course (e.g. Business Admin)" required>
             <input type="text" id="sf-dept" placeholder="Department (e.g. BUSAD)" required>
           </div>
@@ -179,6 +197,7 @@
               <input type="date" id="sf-return-date" readonly style="background:#f5eedf; color:#2c0813; font-weight:600;">
             </div>
           </div>
+          <div id="sf-date-conflict-alert" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:0.6rem 0.75rem; border-radius:3px; font-size:0.76rem; font-weight:600;"></div>
 
           <!-- Student Refund Bank Details (For 24h Caution Fee Refund) -->
           <div id="sf-refund-bank-box" style="background:#fff; border:1px solid #dfd7c5; padding:0.7rem; border-radius:3px; display:flex; flex-direction:column; gap:0.45rem;">
@@ -259,6 +278,79 @@
       </div>
     </div>
   </aside>
+
+  <!-- STOREFRONT FOOTER -->
+  <footer style="margin-top:4rem; border-top:1px solid #dfd7c5; background:#f3ecdc; padding:2.5rem 1.5rem 2rem; color:#474139;">
+    <div class="shop-container" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1.5rem; margin-bottom:1.75rem;">
+      <div>
+        <img src="assets/mario-logo.png" alt="Mario Collections" style="height:34px; margin-bottom:0.6rem;">
+        <p style="font-size:0.8rem; line-height:1.55;">Bespoke suits, dinner gowns, and traditional attire for Babcock University events — available for outright purchase or 3-day campus rental.</p>
+      </div>
+      <div>
+        <strong style="display:block; font-size:0.76rem; letter-spacing:0.06em; color:#2c0813; margin-bottom:0.45rem;">BABCOCK PICKUP &amp; HOURS</strong>
+        <p id="footer-pickup-address" style="font-size:0.8rem; line-height:1.5;">Babcock University Campus, Ilishan-Remo, Ogun State</p>
+        <p id="footer-pickup-hours" style="font-size:0.76rem; color:#756e64; margin-top:0.25rem;">Mon – Fri: 9:00 AM – 6:00 PM • Sun: 12:00 PM – 5:00 PM</p>
+      </div>
+      <div>
+        <strong style="display:block; font-size:0.76rem; letter-spacing:0.06em; color:#2c0813; margin-bottom:0.45rem;">RENTAL &amp; CAUTION FEE POLICY</strong>
+        <p style="font-size:0.78rem; line-height:1.5;">Return rented items within <strong>3 days</strong> after use. Caution Fee is refunded to your bank account within <strong>24 hours</strong> of return in good condition.</p>
+      </div>
+      <div>
+        <strong style="display:block; font-size:0.76rem; letter-spacing:0.06em; color:#2c0813; margin-bottom:0.45rem;">CONTACT &amp; SUPPORT</strong>
+        <div style="display:flex; flex-direction:column; gap:0.35rem; font-size:0.8rem;">
+          <a id="footer-wa-link" href="https://wa.me/2349169092924" target="_blank" style="color:#166534; font-weight:600; text-decoration:none;">💬 Chat on WhatsApp</a>
+          <span id="footer-ig-handle" style="color:#2c0813;">Instagram: @mariocollections.ng</span>
+          <button type="button" id="footer-open-tracker" style="text-align:left; color:#2c0813; font-weight:600; text-decoration:underline; padding:0; margin-top:0.15rem;">Track My Order / Receipt</button>
+        </div>
+      </div>
+    </div>
+    <div class="shop-container" style="border-top:1px solid #dfd7c5; padding-top:1rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; font-size:0.74rem; color:#756e64;">
+      <span>© Mario Collections × Babcock Investment Group. All rights reserved.</span>
+      <a href="admin.html" style="color:#756e64; text-decoration:none; font-weight:500;">Staff Admin Login →</a>
+    </div>
+  </footer>
+
+  <!-- TRACK MY ORDER / RECEIPT MODAL -->
+  <div class="drawer-overlay" id="tracker-modal" aria-hidden="true" style="align-items:center; justify-content:center;">
+    <div class="drawer-backdrop" id="tracker-backdrop"></div>
+    <div style="position:relative; z-index:2; width:92%; max-width:520px; max-height:85vh; overflow-y:auto; background:#faf5ea; border:1px solid #dfd7c5; border-radius:6px; padding:1.5rem; box-shadow:0 24px 60px rgba(44,8,19,0.2);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <div>
+          <span class="drawer-eyebrow">MARIO COLLECTIONS × BABCOCK</span>
+          <h2 class="drawer-title" style="font-size:1.3rem;">Track My Order &amp; Receipt</h2>
+        </div>
+        <button type="button" class="drawer-close" id="btn-close-tracker">✕</button>
+      </div>
+      <form id="tracker-form" style="display:flex; gap:0.5rem; margin-bottom:1rem;">
+        <input type="text" id="tracker-query" placeholder="Order ID (MC-BU-...), Matric No., or Phone" required style="flex:1; padding:0.65rem 0.8rem; border:1px solid #dfd7c5; background:#fff; font-size:0.84rem; border-radius:3px;">
+        <button type="submit" style="background:#2c0813; color:#fff; padding:0 1rem; font-size:0.78rem; font-weight:700; border-radius:3px; cursor:pointer;">TRACK</button>
+      </form>
+      <div id="tracker-results" style="display:flex; flex-direction:column; gap:0.75rem; font-size:0.8rem; color:#474139;">
+        <p style="color:#756e64; text-align:center; padding:1rem 0;">Enter your Order ID, Matric Number, or WhatsApp Phone to check bank confirmation, counter-signature, and caution fee refund status.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MULTI-ITEM SHOPPING BAG MODAL -->
+  <div class="drawer-overlay" id="bag-modal" aria-hidden="true" style="align-items:center; justify-content:center;">
+    <div class="drawer-backdrop" id="bag-backdrop"></div>
+    <div style="position:relative; z-index:2; width:92%; max-width:500px; max-height:85vh; overflow-y:auto; background:#faf5ea; border:1px solid #dfd7c5; border-radius:6px; padding:1.5rem; box-shadow:0 24px 60px rgba(44,8,19,0.2);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <div>
+          <span class="drawer-eyebrow">MULTI-ITEM CHECKOUT</span>
+          <h2 class="drawer-title" style="font-size:1.3rem;">Your Shopping Bag</h2>
+        </div>
+        <button type="button" class="drawer-close" id="btn-close-bag">✕</button>
+      </div>
+      <div id="bag-items-list" style="display:flex; flex-direction:column; gap:0.65rem; margin-bottom:1rem;"></div>
+      <div id="bag-summary-box" style="display:none; background:#fff; border:1px solid #dfd7c5; padding:0.85rem; border-radius:4px; margin-bottom:1rem; font-size:0.82rem;">
+        <div style="display:flex; justify-content:space-between; margin-bottom:0.25rem;"><span>Subtotal (Rent / Buy)</span><strong id="bag-subtotal">₦0</strong></div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:0.35rem;"><span>Total Caution Fee (Refundable)</span><strong id="bag-caution">₦0</strong></div>
+        <div style="display:flex; justify-content:space-between; border-top:1px solid #e5ddce; padding-top:0.4rem; color:#2c0813; font-size:0.9rem;"><strong>TOTAL TRANSFER</strong><strong id="bag-total">₦0</strong></div>
+      </div>
+      <button type="button" id="btn-bag-checkout" class="btn-submit-order" style="display:none; width:100%;">PROCEED TO BABCOCK CHECKOUT</button>
+    </div>
+  </div>
 
   <script src="shop.js"></script>
 </body>

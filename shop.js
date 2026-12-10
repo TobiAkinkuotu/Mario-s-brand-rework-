@@ -4,13 +4,55 @@
   const formatNaira = (amt) => `₦${Number(amt || 0).toLocaleString('en-NG')}`;
 
   let products = [];
+  let storeSettings = {
+    bankName: 'Access Bank',
+    bankAccountNumber: '1426460511',
+    bankAccountName: 'Mario Collections',
+    whatsappNumber: '2349169092924',
+    pickupAddress: 'Babcock University Campus, Ilishan-Remo, Ogun State',
+    pickupHours: 'Mon – Fri: 9:00 AM – 6:00 PM • Sun: 12:00 PM – 5:00 PM',
+    instagramHandle: '@mariocollections.ng'
+  };
   let activeCategory = 'All Products';
-  let activeMode = 'all'; // 'all', 'buy_only', 'rent'
+  let activeMode = 'all'; // 'all', 'buy_only', 'rent', 'saved'
   let searchQuery = '';
   let selectedProduct = null;
   let selectedBookingMode = 'rent';
   let selectedSize = '';
-  const likedIds = new Set();
+  let selectedProductBookings = [];
+  let isBundleCheckout = false;
+  let bag = JSON.parse(localStorage.getItem('mario_shopping_bag') || '[]');
+  const likedIds = new Set(JSON.parse(localStorage.getItem('mario_saved_ids') || '[]'));
+
+  function saveLikedIds() {
+    localStorage.setItem('mario_saved_ids', JSON.stringify(Array.from(likedIds)));
+  }
+
+  function saveBag() {
+    localStorage.setItem('mario_shopping_bag', JSON.stringify(bag));
+    const el = document.getElementById('bag-count');
+    if (el) el.textContent = bag.length;
+  }
+
+  async function loadSettings() {
+    try {
+      const res = await fetch('/api/settings');
+      if (res.ok) {
+        storeSettings = { ...storeSettings, ...(await res.json()) };
+        const setTxt = (id, v) => { const e = document.getElementById(id); if (e && v) e.textContent = v; };
+        setTxt('shop-bank-name', storeSettings.bankName);
+        setTxt('shop-bank-acct-name', storeSettings.bankAccountName);
+        setTxt('shop-acct-num', storeSettings.bankAccountNumber);
+        setTxt('footer-pickup-address', storeSettings.pickupAddress);
+        setTxt('footer-pickup-hours', storeSettings.pickupHours);
+        setTxt('footer-ig-handle', `Instagram: ${storeSettings.instagramHandle}`);
+        const waLink = document.getElementById('footer-wa-link');
+        if (waLink && storeSettings.whatsappNumber) {
+          waLink.href = `https://wa.me/${storeSettings.whatsappNumber.replace(/[^0-9]/g, '')}`;
+        }
+      }
+    } catch (_) {}
+  }
 
   const gridEl = document.getElementById('shop-product-grid');
   const countLabel = document.getElementById('shop-count-label');
@@ -31,7 +73,8 @@
       const lt = p.listingType || 'both';
       const modeMatch = activeMode === 'all'
         || (activeMode === 'buy_only' && lt === 'buy_only')
-        || (activeMode === 'rent' && (lt === 'both' || lt === 'rent_only'));
+        || (activeMode === 'rent' && (lt === 'both' || lt === 'rent_only'))
+        || (activeMode === 'saved' && likedIds.has(p.id));
       return catMatch && searchMatch && modeMatch;
     });
 
@@ -60,9 +103,9 @@
       if (lt === 'buy_only') {
         priceHtml = `${formatNaira(p.buyPrice)} <span class="rent-part">• Outright Purchase Only</span>`;
       } else if (lt === 'rent_only') {
-        priceHtml = `${formatNaira(p.rentPrice)} <span class="rent-part">rental (+${formatNaira(p.deposit)} refundable deposit)</span>`;
+        priceHtml = `${formatNaira(p.rentPrice)} <span class="rent-part">rental (+${formatNaira(p.deposit)} refundable caution fee)</span>`;
       } else {
-        priceHtml = `${formatNaira(p.buyPrice)} <span class="rent-part">or rent ${formatNaira(p.rentPrice)} (+${formatNaira(p.deposit)} dep.)</span>`;
+        priceHtml = `${formatNaira(p.buyPrice)} <span class="rent-part">or rent ${formatNaira(p.rentPrice)} (+${formatNaira(p.deposit)} caution fee)</span>`;
       }
 
       const ratingHtml = p.reviewCount > 0
@@ -92,6 +135,7 @@
         const id = btn.dataset.like;
         if (likedIds.has(id)) likedIds.delete(id);
         else likedIds.add(id);
+        saveLikedIds();
         renderGrid();
       });
     });
@@ -158,22 +202,98 @@
     `).join('');
   }
 
-  function openBookingDrawer(item) {
+  async function loadProductBookings(productId) {
+    selectedProductBookings = [];
+    try {
+      const res = await fetch(`/api/products/${encodeURIComponent(productId)}/bookings`);
+      if (res.ok) {
+        const data = await res.json();
+        selectedProductBookings = data.bookings || [];
+      }
+    } catch (_) {}
+    checkRentalDateConflict();
+  }
+
+  function checkRentalDateConflict() {
+    const alertEl = document.getElementById('sf-date-conflict-alert');
+    const submitBtn = document.getElementById('sf-submit-btn');
+    if (!alertEl || !selectedProduct) return false;
+    if (selectedBookingMode !== 'rent' || isBundleCheckout) {
+      alertEl.style.display = 'none';
+      return false;
+    }
+    const rentVal = document.getElementById('sf-rent-date')?.value;
+    const retVal = document.getElementById('sf-return-date')?.value;
+    if (!rentVal || !retVal) {
+      alertEl.style.display = 'none';
+      return false;
+    }
+    const overlaps = selectedProductBookings.filter(b => rentVal <= b.returnDate && b.rentDate <= retVal);
+    if (overlaps.length >= Math.max(1, selectedProduct.qty || 1)) {
+      alertEl.textContent = `⚠️ Already booked for ${overlaps[0].rentDate} to ${overlaps[0].returnDate}. Please choose a different Date of Use.`;
+      alertEl.style.display = 'block';
+      if (submitBtn) submitBtn.disabled = true;
+      return true;
+    }
+    alertEl.style.display = 'none';
+    if (submitBtn && selectedProduct.inStock && selectedProduct.qty > 0) submitBtn.disabled = false;
+    return false;
+  }
+
+  function openBookingDrawer(item, bundleMode = false) {
+    isBundleCheckout = bundleMode;
     selectedProduct = item;
     const lt = item.listingType || 'both';
-    selectedBookingMode = lt === 'buy_only' ? 'buy' : 'rent';
+    selectedBookingMode = bundleMode
+      ? (bag.some(b => b.mode === 'rent') ? 'rent' : 'buy')
+      : (lt === 'buy_only' ? 'buy' : 'rent');
 
     const sizes = (item.sizes && item.sizes.length) ? item.sizes : ['One Size'];
     selectedSize = sizes[0];
 
-    document.getElementById('dr-category').textContent = item.category;
-    document.getElementById('dr-title').textContent = item.title;
+    document.getElementById('dr-category').textContent = bundleMode ? 'MULTI-ITEM BAG' : item.category;
+    document.getElementById('dr-title').textContent = bundleMode ? `Bag Checkout (${bag.length} items)` : item.title;
     document.getElementById('dr-image').src = item.image;
-    document.getElementById('dr-desc').textContent = item.desc || '';
+    document.getElementById('dr-desc').textContent = bundleMode
+      ? 'Review your bundled outfits below and transfer the combined total in one bank transfer.'
+      : (item.desc || '');
+
+    const bundleBanner = document.getElementById('dr-bundle-banner');
+    const bundleList = document.getElementById('dr-bundle-items-list');
+    if (bundleBanner && bundleList) {
+      if (bundleMode && bag.length > 0) {
+        bundleBanner.style.display = 'block';
+        bundleList.innerHTML = bag.map(b =>
+          `<div>• <strong>${b.title}</strong> (${b.size}) — ${b.mode === 'rent' ? `Rent ${formatNaira(b.rentPrice)} + Caution ${formatNaira(b.deposit)}` : `Buy ${formatNaira(b.buyPrice)}`}</div>`
+        ).join('');
+      } else {
+        bundleBanner.style.display = 'none';
+      }
+    }
+
+    const outBanner = document.getElementById('dr-out-of-stock-banner');
+    const isOut = !bundleMode && (!item.inStock || (item.qty || 0) <= 0);
+    if (outBanner) outBanner.style.display = isOut ? 'block' : 'none';
+    const submitBtn = document.getElementById('sf-submit-btn');
+    const addBagBtn = document.getElementById('btn-add-to-bag');
+    if (submitBtn) {
+      submitBtn.disabled = isOut;
+      submitBtn.textContent = isOut ? 'CURRENTLY OUT OF STOCK' : 'SIGN AGREEMENT & SUBMIT BOOKING';
+    }
+    if (addBagBtn) {
+      addBagBtn.disabled = isOut;
+      addBagBtn.style.display = bundleMode ? 'none' : 'inline-block';
+    }
+    const bagFb = document.getElementById('dr-bag-feedback');
+    if (bagFb) bagFb.style.display = 'none';
 
     const pill = document.getElementById('dr-disclosure-pill');
     const modeSwitch = document.getElementById('dr-mode-switch');
-    if (lt === 'buy_only') {
+    if (bundleMode) {
+      pill.textContent = `BUNDLE CHECKOUT (${bag.length} ITEMS)`;
+      pill.style.background = '#2c0813';
+      modeSwitch.style.display = 'none';
+    } else if (lt === 'buy_only') {
       pill.textContent = 'BUY ONLY — OUTRIGHT PURCHASE';
       pill.style.background = '#111827';
       modeSwitch.style.display = 'none';
@@ -200,10 +320,13 @@
     });
 
     document.getElementById('sf-success-box').style.display = 'none';
-    document.getElementById('shop-babcock-form').style.display = 'flex';
+    document.getElementById('shop-babcock-form').style.display = isOut ? 'none' : 'flex';
 
     updateDrawerPricing();
-    loadProductReviews(item.id);
+    if (!bundleMode) {
+      loadProductReviews(item.id);
+      loadProductBookings(item.id);
+    }
     drawer.classList.add('is-open');
     drawer.setAttribute('aria-hidden', 'false');
   }
@@ -214,13 +337,22 @@
     document.getElementById('dr-btn-rent').classList.toggle('is-active', isRent);
     document.getElementById('dr-btn-buy').classList.toggle('is-active', !isRent);
 
-    const base = isRent ? selectedProduct.rentPrice : selectedProduct.buyPrice;
-    const dep = isRent ? selectedProduct.deposit : 0;
+    let base = 0;
+    let dep = 0;
+    if (isBundleCheckout && bag.length > 0) {
+      base = bag.reduce((s, b) => s + (b.mode === 'rent' ? b.rentPrice : b.buyPrice), 0);
+      dep = bag.reduce((s, b) => s + (b.mode === 'rent' ? b.deposit : 0), 0);
+    } else {
+      base = isRent ? selectedProduct.rentPrice : selectedProduct.buyPrice;
+      dep = isRent ? selectedProduct.deposit : 0;
+    }
     const total = base + dep;
 
-    document.getElementById('dr-price-label').textContent = isRent ? 'Babcock Event Rental Fee' : 'Outright Purchase Price';
+    document.getElementById('dr-price-label').textContent = isBundleCheckout
+      ? `Bundle Subtotal (${bag.length} items)`
+      : (isRent ? 'Babcock Event Rental Fee' : 'Outright Purchase Price');
     document.getElementById('dr-base-price').textContent = formatNaira(base);
-    document.getElementById('dr-deposit-row').style.display = isRent ? 'flex' : 'none';
+    document.getElementById('dr-deposit-row').style.display = dep > 0 ? 'flex' : 'none';
     document.getElementById('dr-deposit-price').textContent = formatNaira(dep);
     document.getElementById('dr-total-price').textContent = formatNaira(total);
 
@@ -233,6 +365,10 @@
     const sigBox = document.getElementById('sf-signature-box');
     const idBox = document.getElementById('sf-student-id-box');
     const idInput = document.getElementById('sf-student-id');
+    const academicRow = document.getElementById('sf-academic-row');
+    const courseInput = document.getElementById('sf-course');
+    const deptInput = document.getElementById('sf-dept');
+    const matricInput = document.getElementById('sf-matric');
     const formHead = document.getElementById('sf-form-heading');
 
     if (isRent) {
@@ -241,10 +377,14 @@
       if (termsBox) termsBox.style.display = 'block';
       if (sigBox) sigBox.style.display = 'block';
       if (idBox) idBox.style.display = 'block';
+      if (academicRow) academicRow.style.display = 'grid';
       rentInput.required = true;
       returnInput.required = true;
       if (termsCheck) termsCheck.required = true;
       if (idInput) idInput.required = true;
+      if (courseInput) courseInput.required = true;
+      if (deptInput) deptInput.required = true;
+      if (matricInput) matricInput.required = true;
       formHead.textContent = 'STEP 2: MARIO COLLECTIONS × BABCOCK INVESTMENT GROUP RENTAL AGREEMENT';
     } else {
       datesRow.style.display = 'none';
@@ -252,12 +392,17 @@
       if (termsBox) termsBox.style.display = 'none';
       if (sigBox) sigBox.style.display = 'none';
       if (idBox) idBox.style.display = 'none';
+      if (academicRow) academicRow.style.display = 'none';
       rentInput.required = false;
       returnInput.required = false;
       if (termsCheck) termsCheck.required = false;
       if (idInput) idInput.required = false;
+      if (courseInput) courseInput.required = false;
+      if (deptInput) deptInput.required = false;
+      if (matricInput) matricInput.required = false;
       formHead.textContent = 'STEP 2: BABCOCK PURCHASE DELIVERY & RECEIPT FORM';
     }
+    checkRentalDateConflict();
   }
 
   // Live Preview for Babcock Student ID Card Photo
@@ -286,6 +431,7 @@
     const d = new Date(val + 'T00:00:00');
     d.setDate(d.getDate() + 3);
     retInput.value = d.toISOString().slice(0, 10);
+    checkRentalDateConflict();
   });
 
   // Interactive HTML5 Signature Pad (Mouse & Touch)
@@ -354,9 +500,132 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
 
   document.getElementById('shop-copy-acct')?.addEventListener('click', (e) => {
-    navigator.clipboard?.writeText('1426460511').catch(() => {});
+    navigator.clipboard?.writeText(storeSettings.bankAccountNumber || '1426460511').catch(() => {});
     e.currentTarget.textContent = '✓ COPIED';
     setTimeout(() => { e.currentTarget.textContent = 'COPY ACCT'; }, 2000);
+  });
+
+  // Shopping Bag Actions
+  document.getElementById('btn-add-to-bag')?.addEventListener('click', () => {
+    if (!selectedProduct || !selectedProduct.inStock || (selectedProduct.qty || 0) <= 0) return;
+    bag.push({
+      productId: selectedProduct.id,
+      title: selectedProduct.title,
+      image: selectedProduct.image,
+      size: selectedSize,
+      mode: selectedBookingMode,
+      buyPrice: selectedProduct.buyPrice,
+      rentPrice: selectedProduct.rentPrice,
+      deposit: selectedProduct.deposit
+    });
+    saveBag();
+    const fb = document.getElementById('dr-bag-feedback');
+    if (fb) {
+      fb.style.display = 'inline';
+      setTimeout(() => { fb.style.display = 'none'; }, 2200);
+    }
+  });
+
+  document.getElementById('btn-clear-bundle-mode')?.addEventListener('click', () => {
+    if (selectedProduct) openBookingDrawer(selectedProduct, false);
+  });
+
+  const bagModal = document.getElementById('bag-modal');
+  function renderBagModal() {
+    const listEl = document.getElementById('bag-items-list');
+    const summaryEl = document.getElementById('bag-summary-box');
+    const checkoutBtn = document.getElementById('btn-bag-checkout');
+    if (!listEl) return;
+    if (bag.length === 0) {
+      listEl.innerHTML = `<p style="text-align:center; color:#756e64; font-size:0.82rem; padding:1.5rem 0;">Your bag is empty. Tap any outfit and click <strong>+ Add to Bag</strong> to bundle multiple pieces.</p>`;
+      if (summaryEl) summaryEl.style.display = 'none';
+      if (checkoutBtn) checkoutBtn.style.display = 'none';
+      return;
+    }
+    const sub = bag.reduce((s, b) => s + (b.mode === 'rent' ? b.rentPrice : b.buyPrice), 0);
+    const caut = bag.reduce((s, b) => s + (b.mode === 'rent' ? b.deposit : 0), 0);
+    listEl.innerHTML = bag.map((b, i) => `
+      <div style="display:flex; gap:0.75rem; align-items:center; background:#fff; border:1px solid #dfd7c5; padding:0.65rem; border-radius:4px;">
+        <img src="${b.image}" alt="${b.title}" style="width:52px; height:64px; object-fit:cover; border-radius:3px;">
+        <div style="flex:1; font-size:0.78rem;">
+          <strong style="color:#2c0813; display:block;">${b.title}</strong>
+          <span style="color:#756e64;">${b.size} • ${b.mode === 'rent' ? `Rent ${formatNaira(b.rentPrice)} (+${formatNaira(b.deposit)} caution)` : `Buy ${formatNaira(b.buyPrice)}`}</span>
+        </div>
+        <button type="button" class="btn-remove-bag" data-idx="${i}" style="color:#991b1b; font-size:0.78rem; font-weight:700; padding:0.25rem 0.5rem;">✕</button>
+      </div>
+    `).join('');
+    document.getElementById('bag-subtotal').textContent = formatNaira(sub);
+    document.getElementById('bag-caution').textContent = formatNaira(caut);
+    document.getElementById('bag-total').textContent = formatNaira(sub + caut);
+    if (summaryEl) summaryEl.style.display = 'block';
+    if (checkoutBtn) checkoutBtn.style.display = 'block';
+    listEl.querySelectorAll('.btn-remove-bag').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        bag.splice(parseInt(e.currentTarget.dataset.idx, 10), 1);
+        saveBag();
+        renderBagModal();
+      });
+    });
+  }
+
+  document.getElementById('btn-open-bag')?.addEventListener('click', () => {
+    renderBagModal();
+    bagModal?.classList.add('is-open');
+  });
+  document.getElementById('btn-close-bag')?.addEventListener('click', () => bagModal?.classList.remove('is-open'));
+  document.getElementById('bag-backdrop')?.addEventListener('click', () => bagModal?.classList.remove('is-open'));
+  document.getElementById('btn-bag-checkout')?.addEventListener('click', () => {
+    if (bag.length === 0) return;
+    bagModal?.classList.remove('is-open');
+    const firstProd = products.find(p => p.id === bag[0].productId) || bag[0];
+    openBookingDrawer(firstProd, true);
+  });
+
+  // Track My Order / Receipt Modal
+  const trackerModal = document.getElementById('tracker-modal');
+  function openTracker() {
+    trackerModal?.classList.add('is-open');
+  }
+  document.getElementById('btn-open-tracker')?.addEventListener('click', openTracker);
+  document.getElementById('footer-open-tracker')?.addEventListener('click', openTracker);
+  document.getElementById('btn-close-tracker')?.addEventListener('click', () => trackerModal?.classList.remove('is-open'));
+  document.getElementById('tracker-backdrop')?.addEventListener('click', () => trackerModal?.classList.remove('is-open'));
+
+  document.getElementById('tracker-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = document.getElementById('tracker-query').value.trim();
+    const resEl = document.getElementById('tracker-results');
+    resEl.innerHTML = `<p style="text-align:center; color:#756e64;">Searching orders...</p>`;
+    try {
+      const r = await fetch(`/api/orders/track?q=${encodeURIComponent(q)}`);
+      const data = await r.json();
+      if (!r.ok) {
+        resEl.innerHTML = `<p style="color:#991b1b;">${data.error || 'Search failed.'}</p>`;
+        return;
+      }
+      if (!data.length) {
+        resEl.innerHTML = `<p style="text-align:center; color:#756e64; padding:0.75rem;">No order found matching <strong>${q}</strong>. Double-check your Order ID (e.g. MC-BU-1042) or Matric Number.</p>`;
+        return;
+      }
+      resEl.innerHTML = data.map(o => `
+        <div style="background:#fff; border:1px solid #dfd7c5; padding:0.85rem; border-radius:4px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem; flex-wrap:wrap; gap:0.35rem;">
+            <strong style="color:#2c0813;">#${o.id} • ${o.outfit}</strong>
+            <span style="font-size:0.7rem; font-weight:700; padding:0.2rem 0.5rem; border-radius:99px; background:${o.status === 'Returned' ? '#dcfce7' : o.status === 'Approved / Dispatched' ? '#dbeafe' : '#fef3c7'}; color:#111827;">${o.status}</span>
+          </div>
+          <div style="font-size:0.76rem; color:#474139; line-height:1.55;">
+            <div><strong>Student:</strong> ${o.customerName} ${o.matricNumber ? `(${o.matricNumber})` : ''} • ${o.hall}, Rm ${o.room}</div>
+            <div><strong>Dates:</strong> ${o.rentDate}${o.mode === 'rent' ? ` ➔ Return by ${o.returnDate}` : ''}</div>
+            <div><strong>Total Logged:</strong> ${formatNaira(o.total)} ${o.mode === 'rent' ? `• Caution Fee: ${formatNaira(o.cautionFeePaid)} (<strong>${o.cautionStatus}</strong>)` : ''}</div>
+            <div style="margin-top:0.3rem;">
+              ${o.managerSigned ? `<span style="color:#166534; font-weight:700;">✓ Counter-Signed by Mario Collections (${o.managerSignedAt || 'Verified'})</span>` : `<span style="color:#92400e;">⏳ Awaiting Mario's Bank Verification & Counter-Signature</span>`}
+            </div>
+          </div>
+        </div>
+      `).join('');
+    } catch (_) {
+      resEl.innerHTML = `<p style="color:#991b1b;">Unable to reach server. Please try again.</p>`;
+    }
   });
 
   // Submit Review
@@ -437,9 +706,19 @@
       uploadFileToApi(receiptFile)
     ]);
 
-    const amountPaid = isRent ? selectedProduct.rentPrice : selectedProduct.buyPrice;
-    const cautionFeePaid = isRent ? selectedProduct.deposit : 0;
+    const amountPaid = isBundleCheckout
+      ? bag.reduce((s, b) => s + (b.mode === 'rent' ? b.rentPrice : b.buyPrice), 0)
+      : (isRent ? selectedProduct.rentPrice : selectedProduct.buyPrice);
+    const cautionFeePaid = isBundleCheckout
+      ? bag.reduce((s, b) => s + (b.mode === 'rent' ? b.deposit : 0), 0)
+      : (isRent ? selectedProduct.deposit : 0);
     const total = amountPaid + cautionFeePaid;
+    const outfitSummary = isBundleCheckout
+      ? bag.map(b => `${b.title} (${b.size})`).join(' + ')
+      : `${selectedProduct.title} (${selectedSize})`;
+    const itemsPayload = isBundleCheckout
+      ? bag.map(b => ({ productId: b.productId, mode: b.mode }))
+      : [{ productId: selectedProduct.id, mode: selectedBookingMode }];
 
     const orderRes = await fetch('/api/orders', {
       method: 'POST',
@@ -449,8 +728,9 @@
         email, phone, hall, room,
         dateOfRental: new Date().toISOString().slice(0, 10),
         rentDate, returnDate,
-        outfit: `${selectedProduct.title} (${selectedSize})`,
+        outfit: outfitSummary,
         productId: selectedProduct.id,
+        items: itemsPayload,
         mode: selectedBookingMode,
         amountPaid, cautionFeePaid, total,
         refundBankName, refundAccountNumber, refundAccountName,
@@ -461,16 +741,29 @@
     });
 
     const createdOrder = await orderRes.json();
+    if (!orderRes.ok) {
+      alert(createdOrder.error || 'Could not submit booking. Please check availability and try again.');
+      btn.disabled = false;
+      btn.textContent = 'SIGN AGREEMENT & SUBMIT BOOKING';
+      return;
+    }
+
+    if (isBundleCheckout) {
+      bag = [];
+      saveBag();
+      isBundleCheckout = false;
+    }
+
+    const marioWa = (storeSettings.whatsappNumber || '2349169092924').replace(/[^0-9]/g, '');
     const waMsg = encodeURIComponent(
       `👑 MARIO COLLECTIONS × BABCOCK INVESTMENT GROUP\n` +
       `🆔 CONTRACT / RECEIPT: #${createdOrder.id}\n` +
-      `👤 STUDENT: ${name} (${matricNumber})\n` +
-      `🎓 DEPT: ${course} / ${department}\n` +
+      `👤 STUDENT: ${name} ${matricNumber ? `(${matricNumber})` : ''}\n` +
       `📍 HALL: ${hall}, Rm ${room}\n` +
-      `👔 OUTFIT: ${selectedProduct.title} (${selectedSize})\n` +
+      `👔 OUTFIT: ${outfitSummary}\n` +
       `📅 USE DATE: ${rentDate}${isRent ? ' ➔ RETURN: ' + returnDate : ''}\n` +
-      `💵 PAID: ${formatNaira(amountPaid)}${isRent ? ' + Caution Fee ' + formatNaira(cautionFeePaid) : ''}\n` +
-      `✅ Terms Signed Digitally & Receipt Logged.`
+      `💵 PAID: ${formatNaira(amountPaid)}${cautionFeePaid > 0 ? ' + Caution Fee ' + formatNaira(cautionFeePaid) : ''}\n` +
+      `✅ Signed Digitally & Receipt Logged.`
     );
 
     document.getElementById('shop-babcock-form').style.display = 'none';
@@ -480,20 +773,29 @@
       <div style="color:#16a34a; font-size:1.6rem; margin-bottom:0.35rem;">✓</div>
       <h3 style="font-family:var(--font-serif); color:#2c0813; margin-bottom:0.35rem;">Booking Saved (#${createdOrder.id})</h3>
       <p style="font-size:0.8rem; color:#474139; margin-bottom:0.9rem;">
-        Your order and transfer receipt are now live in <strong>Mario's Admin Portal</strong>.
+        Save your Order ID <strong>#${createdOrder.id}</strong> — you can track confirmation &amp; caution fee status anytime under <strong>Track Order</strong>.
       </p>
       <div style="display:flex; gap:0.5rem; justify-content:center; flex-wrap:wrap;">
-        <a href="https://wa.me/2348000000000?text=${waMsg}" target="_blank" style="background:#16a34a; color:#fff; padding:0.55rem 0.9rem; font-size:0.76rem; font-weight:600; border-radius:3px; text-decoration:none;">Send WhatsApp DM</a>
-        <a href="admin.html" style="background:#2c0813; color:#fff; padding:0.55rem 0.9rem; font-size:0.76rem; font-weight:600; border-radius:3px; text-decoration:none;">View in Admin →</a>
+        <a href="https://wa.me/${marioWa}?text=${waMsg}" target="_blank" style="background:#16a34a; color:#fff; padding:0.55rem 0.9rem; font-size:0.76rem; font-weight:600; border-radius:3px; text-decoration:none;">💬 Send WhatsApp DM</a>
+        <button type="button" id="btn-success-track" style="background:#2c0813; color:#fff; padding:0.55rem 0.9rem; font-size:0.76rem; font-weight:600; border-radius:3px; cursor:pointer;">Track Order Status</button>
       </div>
     `;
+    document.getElementById('btn-success-track')?.addEventListener('click', () => {
+      closeDrawer();
+      document.getElementById('tracker-query').value = createdOrder.id;
+      openTracker();
+      document.getElementById('tracker-form')?.requestSubmit();
+    });
 
     btn.disabled = false;
     btn.textContent = 'SIGN AGREEMENT & SUBMIT BOOKING';
     document.getElementById('shop-babcock-form').reset();
     const idPrev = document.getElementById('sf-student-id-preview');
     if (idPrev) { idPrev.style.display = 'none'; idPrev.src = ''; }
+    loadProducts();
   });
 
+  saveBag();
+  loadSettings();
   loadProducts().catch(err => console.error('Shop API load error:', err));
 })();

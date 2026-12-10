@@ -45,21 +45,29 @@
 
   let waLogs = [];
   let waStatus = null;
+  let allReviews = [];
+  let storeSettings = {};
 
   async function refreshAllData() {
-    const [fetchedOrders, fetchedProducts, fetchedWaStatus, fetchedWaLogs] = await Promise.all([
+    const [fetchedOrders, fetchedProducts, fetchedWaStatus, fetchedWaLogs, fetchedReviews, fetchedSettings] = await Promise.all([
       apiGet('/api/orders'),
       apiGet('/api/products'),
       apiGet('/api/whatsapp/status'),
-      apiGet('/api/whatsapp/logs')
+      apiGet('/api/whatsapp/logs'),
+      apiGet('/api/reviews'),
+      apiGet('/api/settings')
     ]);
     orders = fetchedOrders;
     catalog = fetchedProducts;
     waStatus = fetchedWaStatus;
     waLogs = fetchedWaLogs;
+    allReviews = fetchedReviews;
+    storeSettings = fetchedSettings;
     renderOrders();
     renderInventory();
     renderWhatsAppPanel();
+    renderReviewsPanel();
+    renderSettingsPanel();
   }
 
   // ==========================================================================
@@ -78,7 +86,9 @@
     rentals: 'Rentals, Returns & Caution Fees',
     inventory: 'Outfit Stock & Price Tagging',
     uploader: 'Upload New Outfit (Blog Style)',
-    whatsapp: 'Meta WhatsApp Cloud API'
+    whatsapp: 'Meta WhatsApp Cloud API',
+    reviews: 'Student Reviews Moderation',
+    settings: 'Store Settings'
   };
 
   if (localStorage.getItem('mario_sidebar_collapsed') === 'true') {
@@ -151,12 +161,16 @@
     const feed = document.getElementById('orders-feed-container');
     if (!feed) return;
 
-    const filtered = currentOrderFilter === 'all'
-      ? orders
-      : orders.filter(o => o.status === currentOrderFilter);
+    const orderQuery = (document.getElementById('orders-search')?.value || '').trim().toLowerCase();
+    const filtered = orders.filter(o => {
+      const statusOk = currentOrderFilter === 'all' || o.status === currentOrderFilter;
+      const hay = `${o.id} ${o.customerName} ${o.matricNumber} ${o.hall} ${o.room} ${o.outfit} ${o.phone}`.toLowerCase();
+      return statusOk && (!orderQuery || hay.includes(orderQuery));
+    });
 
     if (filtered.length === 0) {
-      feed.innerHTML = `<div class="lb-card" style="grid-column:1/-1; text-align:center; color:#6b7280;">No orders in this status.</div>`;
+      feed.innerHTML = `<div class="lb-card" style="grid-column:1/-1; text-align:center; color:#6b7280;">No orders matching this filter.</div>`;
+      renderRentals();
       return;
     }
 
@@ -282,6 +296,11 @@
     else if (currentRentalFilter === 'pending') filtered = pendingPickup;
     else if (currentRentalFilter === 'overdue') filtered = overdue;
     else if (currentRentalFilter === 'returned') filtered = rentals.filter(o => o.status === 'Returned');
+
+    const rentalQuery = (document.getElementById('rentals-search')?.value || '').trim().toLowerCase();
+    if (rentalQuery) {
+      filtered = filtered.filter(o => `${o.id} ${o.customerName} ${o.matricNumber} ${o.hall} ${o.outfit} ${o.phone}`.toLowerCase().includes(rentalQuery));
+    }
 
     if (filtered.length === 0) {
       feed.innerHTML = `<div class="lb-card" style="grid-column:1/-1; text-align:center; color:#6b7280;">No rentals in this category right now.</div>`;
@@ -410,7 +429,10 @@
   // Signed Contract & Official Receipt Modal (Mario Collections × Babcock Investment Group)
   const receiptModal = document.getElementById('receipt-modal');
   function openReceiptModal(order) {
-    document.getElementById('modal-order-title').textContent = `Official Rental Contract & Receipt • #${order.id}`;
+    const isBuy = order.mode === 'buy';
+    document.getElementById('modal-order-title').textContent = isBuy
+      ? `Official Sales Receipt • #${order.id}`
+      : `Official Rental Contract & Receipt • #${order.id}`;
     const body = document.getElementById('modal-receipt-body');
 
     const studentIdImgHtml = order.studentIdUrl
@@ -705,7 +727,7 @@
         </td>
         <td>
           <div style="display:flex; gap:0.4rem;">
-            <button type="button" class="btn-outline btn-edit-price" data-id="${item.id}" style="padding:0.3rem 0.6rem; font-size:0.72rem;">Edit Price</button>
+            <button type="button" class="btn-outline btn-edit-price" data-id="${item.id}" style="padding:0.3rem 0.6rem; font-size:0.72rem;">Edit</button>
             <button type="button" class="btn-outline btn-delete-item" data-id="${item.id}" style="padding:0.3rem 0.55rem; font-size:0.72rem; color:#dc2626;">✕</button>
           </div>
         </td>
@@ -741,10 +763,15 @@
         const item = catalog.find(i => i.id === e.currentTarget.dataset.id);
         if (!item) return;
         document.getElementById('edit-item-id').value = item.id;
-        document.getElementById('price-modal-title').textContent = `Edit Price • ${item.title}`;
+        document.getElementById('price-modal-title').textContent = `Edit Outfit • ${item.title}`;
+        document.getElementById('edit-title').value = item.title;
+        document.getElementById('edit-category').value = item.category;
+        document.getElementById('edit-listing-type').value = item.listingType || 'both';
         document.getElementById('edit-buy').value = item.buyPrice;
         document.getElementById('edit-rent').value = item.rentPrice;
         document.getElementById('edit-deposit').value = item.deposit;
+        document.getElementById('edit-sizes').value = (item.sizes || []).join(', ');
+        document.getElementById('edit-desc').value = item.desc || '';
         priceModal.classList.add('is-open');
       });
     });
@@ -752,6 +779,8 @@
     tbody.querySelectorAll('.btn-delete-item').forEach(btn => {
       btn.addEventListener('click', async (e) => {
         const id = e.currentTarget.dataset.id;
+        const item = catalog.find(i => i.id === id);
+        if (!confirm(`Delete "${item ? item.title : id}" from the live shop? This cannot be undone.`)) return;
         await apiDelete(`/api/products/${encodeURIComponent(id)}`);
         catalog = catalog.filter(i => i.id !== id);
         renderInventory();
@@ -760,15 +789,23 @@
   }
 
   invSearch?.addEventListener('input', renderInventory);
+  document.getElementById('orders-search')?.addEventListener('input', renderOrders);
+  document.getElementById('rentals-search')?.addEventListener('input', renderRentals);
   document.getElementById('btn-close-price-modal')?.addEventListener('click', () => priceModal.classList.remove('is-open'));
 
   document.getElementById('quick-price-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = document.getElementById('edit-item-id').value;
+    const rawSizes = document.getElementById('edit-sizes').value.split(',').map(s => s.trim()).filter(Boolean);
     const updated = await apiPatch(`/api/products/${encodeURIComponent(id)}`, {
-      buyPrice: parseInt(document.getElementById('edit-buy').value, 10),
-      rentPrice: parseInt(document.getElementById('edit-rent').value, 10),
-      deposit: parseInt(document.getElementById('edit-deposit').value, 10)
+      title: document.getElementById('edit-title').value.trim(),
+      category: document.getElementById('edit-category').value,
+      listingType: document.getElementById('edit-listing-type').value,
+      buyPrice: parseInt(document.getElementById('edit-buy').value || '0', 10),
+      rentPrice: parseInt(document.getElementById('edit-rent').value || '0', 10),
+      deposit: parseInt(document.getElementById('edit-deposit').value || '0', 10),
+      sizes: rawSizes.length ? rawSizes : ['One Size'],
+      desc: document.getElementById('edit-desc').value.trim()
     });
     const item = catalog.find(i => i.id === id);
     if (item) Object.assign(item, updated);
@@ -776,10 +813,179 @@
     priceModal.classList.remove('is-open');
   });
 
+  // CSV Export Helper
+  function exportOrdersCsv(rows, filename) {
+    const headers = ['Order ID', 'Date', 'Mode', 'Customer', 'Matric', 'Phone', 'Hall', 'Room', 'Outfit', 'Use Date', 'Return Date', 'Amount Paid', 'Caution Fee', 'Caution Status', 'Status', 'Manager Signed'];
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [headers.map(esc).join(',')].concat(
+      rows.map(o => [
+        o.id, (o.createdAt || '').slice(0, 10), o.mode, o.customerName, o.matricNumber, o.phone,
+        o.hall, o.room, o.outfit, o.rentDate, o.returnDate, o.amountPaid || o.total,
+        o.cautionFeePaid || 0, o.cautionStatus || '', o.status, o.managerSigned ? 'Yes' : 'No'
+      ].map(esc).join(','))
+    ).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+  }
+
+  document.getElementById('btn-export-orders-csv')?.addEventListener('click', () => {
+    exportOrdersCsv(orders, `mario-babcock-orders-${new Date().toISOString().slice(0, 10)}.csv`);
+  });
+  document.getElementById('btn-export-rentals-csv')?.addEventListener('click', () => {
+    exportOrdersCsv(orders.filter(o => (o.mode || 'rent') !== 'buy'), `mario-babcock-rentals-${new Date().toISOString().slice(0, 10)}.csv`);
+  });
+
+  // Walk-In Campus Rental Modal
+  const walkinModal = document.getElementById('walkin-modal');
+  const wiProduct = document.getElementById('wi-product');
+  const wiRentDate = document.getElementById('wi-rent-date');
+  const wiReturnDate = document.getElementById('wi-return-date');
+
+  function syncWalkInPrices() {
+    const prod = catalog.find(p => p.id === wiProduct?.value);
+    if (!prod) return;
+    document.getElementById('wi-amount').value = prod.rentPrice || prod.buyPrice || 0;
+    document.getElementById('wi-caution').value = prod.deposit || 0;
+  }
+
+  document.getElementById('btn-open-walkin')?.addEventListener('click', () => {
+    if (wiProduct) {
+      const rentable = catalog.filter(p => p.inStock && p.qty > 0 && p.listingType !== 'buy_only');
+      wiProduct.innerHTML = rentable.map(p => `<option value="${p.id}">${p.title} (${formatNaira(p.rentPrice)} + ${formatNaira(p.deposit)} caution • Qty ${p.qty})</option>`).join('');
+      syncWalkInPrices();
+    }
+    const today = new Date();
+    const ret = new Date(today);
+    ret.setDate(ret.getDate() + 3);
+    if (wiRentDate) wiRentDate.value = today.toISOString().slice(0, 10);
+    if (wiReturnDate) wiReturnDate.value = ret.toISOString().slice(0, 10);
+    walkinModal?.classList.add('is-open');
+  });
+
+  wiProduct?.addEventListener('change', syncWalkInPrices);
+  wiRentDate?.addEventListener('change', (e) => {
+    if (!e.target.value || !wiReturnDate) return;
+    const d = new Date(e.target.value + 'T00:00:00');
+    d.setDate(d.getDate() + 3);
+    wiReturnDate.value = d.toISOString().slice(0, 10);
+  });
+  document.getElementById('btn-close-walkin')?.addEventListener('click', () => walkinModal?.classList.remove('is-open'));
+
+  document.getElementById('walkin-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const prod = catalog.find(p => p.id === wiProduct.value);
+    const amountPaid = parseInt(document.getElementById('wi-amount').value || '0', 10);
+    const cautionFeePaid = parseInt(document.getElementById('wi-caution').value || '0', 10);
+    const hallRaw = document.getElementById('wi-hall').value.trim();
+    const [hallPart, roomPart] = hallRaw.includes(',') ? hallRaw.split(',') : [hallRaw, 'Walk-In'];
+    const created = await apiPost('/api/orders', {
+      customerName: document.getElementById('wi-name').value.trim(),
+      matricNumber: document.getElementById('wi-matric').value.trim(),
+      phone: document.getElementById('wi-phone').value.trim(),
+      hall: hallPart.trim(),
+      room: (roomPart || 'Walk-In').trim(),
+      rentDate: wiRentDate.value,
+      returnDate: wiReturnDate.value,
+      outfit: prod ? prod.title : 'Walk-In Rental',
+      productId: prod ? prod.id : '',
+      mode: 'rent',
+      amountPaid,
+      cautionFeePaid,
+      total: amountPaid + cautionFeePaid,
+      refundBankName: document.getElementById('wi-refund').value.trim(),
+      status: 'Approved / Dispatched',
+      managerSigned: true,
+      bankRef: 'Walk-In Campus Payment'
+    });
+    orders.unshift(created);
+    walkinModal?.classList.remove('is-open');
+    document.getElementById('walkin-form').reset();
+    await refreshAllData();
+  });
+
+  // Reviews Moderation Panel
+  function renderReviewsPanel() {
+    const badge = document.getElementById('badge-reviews-count');
+    if (badge) badge.textContent = allReviews.length;
+    const listEl = document.getElementById('admin-reviews-list');
+    if (!listEl) return;
+    if (allReviews.length === 0) {
+      listEl.innerHTML = `<div class="lb-card" style="text-align:center; color:#6b7280;">No student reviews yet.</div>`;
+      return;
+    }
+    listEl.innerHTML = allReviews.map(r => `
+      <div class="lb-card" style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem;">
+        <div>
+          <div style="font-size:0.84rem; margin-bottom:0.2rem;">
+            <strong style="color:#2c0813;">${r.reviewerName}</strong>
+            <span style="color:#6b7280;"> • ${r.verifiedHall || 'Babcock Student'} • </span>
+            <strong style="color:#b45309;">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</strong>
+          </div>
+          <div style="font-size:0.74rem; color:#6b7280; margin-bottom:0.35rem;">Outfit: <strong>${r.productTitle || r.productId}</strong></div>
+          <p style="font-size:0.82rem; color:#374151; line-height:1.45;">${r.comment}</p>
+        </div>
+        <button type="button" class="btn-outline btn-del-review" data-id="${r.id}" style="color:#dc2626; font-size:0.74rem; white-space:nowrap;">Delete</button>
+      </div>
+    `).join('');
+    listEl.querySelectorAll('.btn-del-review').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = e.currentTarget.dataset.id;
+        if (!confirm('Remove this student review from the live storefront?')) return;
+        await apiDelete(`/api/reviews/${encodeURIComponent(id)}`);
+        allReviews = allReviews.filter(r => r.id !== id);
+        renderReviewsPanel();
+      });
+    });
+  }
+
+  document.getElementById('btn-refresh-reviews')?.addEventListener('click', async () => {
+    allReviews = await apiGet('/api/reviews');
+    renderReviewsPanel();
+  });
+
+  // Store Settings Panel
+  function renderSettingsPanel() {
+    const setVal = (id, v) => { const e = document.getElementById(id); if (e) e.value = v || ''; };
+    setVal('set-bank-name', storeSettings.bankName);
+    setVal('set-bank-acct', storeSettings.bankAccountNumber);
+    setVal('set-bank-acct-name', storeSettings.bankAccountName);
+    setVal('set-wa-num', storeSettings.whatsappNumber);
+    setVal('set-pickup-addr', storeSettings.pickupAddress);
+    setVal('set-pickup-hours', storeSettings.pickupHours);
+    setVal('set-ig', storeSettings.instagramHandle);
+  }
+
+  document.getElementById('store-settings-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btn-save-settings');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    storeSettings = await apiPatch('/api/settings', {
+      bankName: document.getElementById('set-bank-name').value.trim(),
+      bankAccountNumber: document.getElementById('set-bank-acct').value.trim(),
+      bankAccountName: document.getElementById('set-bank-acct-name').value.trim(),
+      whatsappNumber: document.getElementById('set-wa-num').value.trim(),
+      pickupAddress: document.getElementById('set-pickup-addr').value.trim(),
+      pickupHours: document.getElementById('set-pickup-hours').value.trim(),
+      instagramHandle: document.getElementById('set-ig').value.trim()
+    });
+    btn.disabled = false;
+    btn.textContent = 'Save Live Store Settings';
+    const msg = document.getElementById('settings-saved-msg');
+    if (msg) {
+      msg.style.display = 'inline';
+      setTimeout(() => { msg.style.display = 'none'; }, 3000);
+    }
+  });
+
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       receiptModal?.classList.remove('is-open');
       priceModal?.classList.remove('is-open');
+      walkinModal?.classList.remove('is-open');
       logoutModal?.classList.remove('is-open');
     }
   });

@@ -490,6 +490,25 @@ def init_db():
         )
     """)
 
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS store_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+    """)
+
+    default_settings = {
+        "bankName": "Access Bank",
+        "bankAccountNumber": "1426460511",
+        "bankAccountName": "Mario Collections",
+        "whatsappNumber": "2349169092924",
+        "pickupAddress": "Babcock University Campus, Ilishan-Remo, Ogun State",
+        "pickupHours": "Mon – Fri: 9:00 AM – 6:00 PM • Sun: 12:00 PM – 5:00 PM",
+        "instagramHandle": "@mariocollections.ng",
+    }
+    for k, v in default_settings.items():
+        cur.execute("INSERT OR IGNORE INTO store_settings (key, value) VALUES (?, ?)", (k, v))
+
     now = datetime.now(timezone.utc).isoformat()
     if cur.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
         for p in SEED_PRODUCTS:
@@ -598,6 +617,17 @@ def serialize_order(row):
 def fetch_review_stats(conn):
     rows = conn.execute("SELECT product_id, COUNT(*) as cnt, AVG(rating) as avg_r FROM reviews GROUP BY product_id").fetchall()
     return {r["product_id"]: {"count": r["cnt"], "avg": round(r["avg_r"] or 0, 1)} for r in rows}
+
+
+def get_store_settings(conn):
+    rows = conn.execute("SELECT key, value FROM store_settings").fetchall()
+    return {r["key"]: r["value"] for r in rows}
+
+
+def dates_overlap(start_a, end_a, start_b, end_b):
+    if not (start_a and end_a and start_b and end_b):
+        return False
+    return start_a <= end_b and start_b <= end_a
 
 
 def normalize_ng_phone(raw_phone):
@@ -781,6 +811,89 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
             conn.close()
             return self.send_json([serialize_product(r, stats) for r in rows])
 
+        if path == "/api/settings":
+            conn = get_db()
+            settings = get_store_settings(conn)
+            conn.close()
+            return self.send_json(settings)
+
+        if path == "/api/orders/track":
+            q = (qs.get("q", [""])[0] or "").strip()
+            if not q or len(q) < 4:
+                return self.send_json({"error": "Enter your Order ID, Matric Number, or Phone Number"}, status=400)
+            conn = get_db()
+            q_upper = q.upper()
+            q_digits = re.sub(r"\D+", "", q)
+            rows = conn.execute("SELECT * FROM orders ORDER BY created_at DESC, rowid DESC").fetchall()
+            conn.close()
+            matches = []
+            for r in rows:
+                o = serialize_order(r)
+                p_digits = re.sub(r"\D+", "", o["phone"] or "")
+                id_hit = o["id"].upper() == q_upper
+                matric_hit = bool(o["matricNumber"]) and o["matricNumber"].upper() == q_upper
+                phone_hit = len(q_digits) >= 7 and p_digits.endswith(q_digits[-10:])
+                if id_hit or matric_hit or phone_hit:
+                    matches.append({
+                        "id": o["id"],
+                        "customerName": o["customerName"],
+                        "matricNumber": o["matricNumber"],
+                        "hall": o["hall"],
+                        "room": o["room"],
+                        "outfit": o["outfit"],
+                        "mode": o["mode"],
+                        "rentDate": o["rentDate"],
+                        "returnDate": o["returnDate"],
+                        "amountPaid": o["amountPaid"],
+                        "cautionFeePaid": o["cautionFeePaid"],
+                        "total": o["total"],
+                        "status": o["status"],
+                        "managerSigned": o["managerSigned"],
+                        "managerSignedAt": o["managerSignedAt"],
+                        "cautionStatus": o["cautionStatus"],
+                        "studentIdAttached": bool(o["studentIdUrl"]),
+                        "createdAt": o["createdAt"],
+                    })
+            return self.send_json(matches)
+
+        m_book = re.match(r"^/api/products/([^/]+)/bookings$", path)
+        if m_book:
+            prod_id = urllib.parse.unquote(m_book.group(1))
+            conn = get_db()
+            prod = conn.execute("SELECT id, qty, in_stock FROM products WHERE id = ?", (prod_id,)).fetchone()
+            if not prod:
+                conn.close()
+                return self.send_json({"error": "Product not found"}, status=404)
+            rows = conn.execute(
+                "SELECT id, rent_date, return_date FROM orders WHERE product_id = ? AND mode = 'rent' AND status != 'Returned'",
+                (prod_id,)
+            ).fetchall()
+            conn.close()
+            return self.send_json({
+                "productId": prod_id,
+                "qty": prod["qty"],
+                "inStock": bool(prod["in_stock"]),
+                "bookings": [{"orderId": r["id"], "rentDate": r["rent_date"], "returnDate": r["return_date"]} for r in rows if r["rent_date"] and r["return_date"]],
+            })
+
+        if path == "/api/reviews":
+            if not self.require_admin():
+                return
+            conn = get_db()
+            rows = conn.execute("""
+                SELECT r.*, p.title AS product_title
+                FROM reviews r
+                LEFT JOIN products p ON p.id = r.product_id
+                ORDER BY r.created_at DESC, r.rowid DESC
+            """).fetchall()
+            conn.close()
+            out = []
+            for r in rows:
+                d = serialize_review(r)
+                d["productTitle"] = r["product_title"] or r["product_id"]
+                out.append(d)
+            return self.send_json(out)
+
         m_rev = re.match(r"^/api/products/([^/]+)/reviews$", path)
         if m_rev:
             prod_id = urllib.parse.unquote(m_rev.group(1))
@@ -950,7 +1063,34 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
             amount_paid = int(payload.get("amountPaid") or payload.get("total") or 0)
             caution_fee = int(payload.get("cautionFeePaid") or 0)
             total = int(payload.get("total") or (amount_paid + caution_fee))
+            mode = payload.get("mode") or "rent"
+            product_id = (payload.get("productId") or "").strip()
+            rent_date = (payload.get("rentDate") or "").strip()
+            return_date = (payload.get("returnDate") or "").strip()
+            items_list = payload.get("items") or ([] if not product_id else [{"productId": product_id, "mode": mode}])
+
             conn = get_db()
+            # Stock & Rental Date Conflict Check
+            for it in items_list:
+                pid = (it.get("productId") or "").strip()
+                if not pid:
+                    continue
+                prow = conn.execute("SELECT id, title, qty, in_stock FROM products WHERE id = ?", (pid,)).fetchone()
+                if not prow:
+                    continue
+                if not prow["in_stock"] or prow["qty"] <= 0:
+                    conn.close()
+                    return self.send_json({"error": f"{prow['title']} is currently Out of Stock."}, status=409)
+                if (it.get("mode") or mode) == "rent" and rent_date and return_date:
+                    active_rows = conn.execute(
+                        "SELECT rent_date, return_date FROM orders WHERE product_id = ? AND mode = 'rent' AND status != 'Returned'",
+                        (pid,)
+                    ).fetchall()
+                    overlaps = sum(1 for r in active_rows if dates_overlap(rent_date, return_date, r["rent_date"], r["return_date"]))
+                    if overlaps >= max(1, prow["qty"]):
+                        conn.close()
+                        return self.send_json({"error": f"{prow['title']} is already booked for those rental dates ({rent_date} to {return_date}). Please pick different dates."}, status=409)
+
             conn.execute("""
                 INSERT INTO orders (
                     id, customer_name, email, phone, course, department, matric_number,
@@ -969,11 +1109,11 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
                 (payload.get("hall") or "Bethel Hall").strip(),
                 (payload.get("room") or "").strip(),
                 (payload.get("dateOfRental") or today_str).strip(),
-                (payload.get("rentDate") or "").strip(),
-                (payload.get("returnDate") or "").strip(),
+                rent_date,
+                return_date,
                 (payload.get("outfit") or "").strip(),
-                (payload.get("productId") or "").strip(),
-                payload.get("mode") or "rent",
+                product_id,
+                mode,
                 amount_paid,
                 caution_fee,
                 total,
@@ -982,15 +1122,26 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
                 (payload.get("refundAccountName") or "").strip(),
                 1 if payload.get("termsAccepted", True) else 0,
                 payload.get("customerSignature") or "",
-                0,
-                "",
-                "Held" if (payload.get("mode") or "rent") == "rent" else "N/A",
+                1 if payload.get("managerSigned") else 0,
+                datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if payload.get("managerSigned") else "",
+                "Held" if mode == "rent" else "N/A",
                 payload.get("status") or "Awaiting Bank Confirmation",
                 payload.get("receiptUrl") or "",
                 payload.get("studentIdUrl") or "",
-                payload.get("bankRef") or "Direct Bank Transfer (Access Bank)",
+                payload.get("bankRef") or "Direct Bank Transfer",
                 now,
             ))
+
+            # Auto-decrement stock qty for booked product(s)
+            for it in items_list:
+                pid = (it.get("productId") or "").strip()
+                if not pid:
+                    continue
+                prow = conn.execute("SELECT qty FROM products WHERE id = ?", (pid,)).fetchone()
+                if prow:
+                    new_qty = max(0, int(prow["qty"]) - 1)
+                    conn.execute("UPDATE products SET qty = ?, in_stock = ? WHERE id = ?", (new_qty, 1 if new_qty > 0 else 0, pid))
+
             conn.commit()
             row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
             order_obj = serialize_order(row)
@@ -1047,6 +1198,23 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
         except Exception as exc:
             return self.send_json({"error": f"Invalid JSON body: {exc}"}, status=400)
 
+        if path == "/api/settings":
+            allowed_keys = {
+                "bankName", "bankAccountNumber", "bankAccountName",
+                "whatsappNumber", "pickupAddress", "pickupHours", "instagramHandle"
+            }
+            conn = get_db()
+            for k, v in payload.items():
+                if k in allowed_keys:
+                    conn.execute(
+                        "INSERT INTO store_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                        (k, str(v or "").strip())
+                    )
+            conn.commit()
+            settings = get_store_settings(conn)
+            conn.close()
+            return self.send_json(settings)
+
         if path.startswith("/api/products/"):
             prod_id = urllib.parse.unquote(path.split("/api/products/", 1)[1])
             conn = get_db()
@@ -1094,9 +1262,11 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
         if path.startswith("/api/orders/"):
             order_id = urllib.parse.unquote(path.split("/api/orders/", 1)[1])
             conn = get_db()
-            if not conn.execute("SELECT 1 FROM orders WHERE id = ?", (order_id,)).fetchone():
+            prev_row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+            if not prev_row:
                 conn.close()
                 return self.send_json({"error": "Order not found"}, status=404)
+            prev_status = prev_row["status"]
             updates, values = [], []
             if "status" in payload:
                 updates.append("status = ?")
@@ -1113,6 +1283,11 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
             if updates:
                 values.append(order_id)
                 conn.execute(f"UPDATE orders SET {', '.join(updates)} WHERE id = ?", values)
+                # Auto-restock rental item when transitioned to Returned
+                if payload.get("status") == "Returned" and prev_status != "Returned" and prev_row["mode"] != "buy" and prev_row["product_id"]:
+                    prow = conn.execute("SELECT qty FROM products WHERE id = ?", (prev_row["product_id"],)).fetchone()
+                    if prow:
+                        conn.execute("UPDATE products SET qty = ?, in_stock = 1 WHERE id = ?", (int(prow["qty"]) + 1, prev_row["product_id"]))
                 conn.commit()
             row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
             order_obj = serialize_order(row)
