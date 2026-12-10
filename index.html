@@ -152,7 +152,16 @@
         <form id="shop-babcock-form" class="babcock-form">
           <div class="step-label" id="sf-form-heading">STEP 2: MARIO COLLECTIONS × BABCOCK INVESTMENT GROUP RENTAL AGREEMENT</div>
 
-          <input type="text" id="sf-name" placeholder="Full Name (e.g. Testimony Osamudiamen)" required>
+          <!-- Fast Babcock Student ID Card Smart Scan & Verification (Auto-fills Name, Matric, Course & Dept) -->
+          <div class="receipt-drop" id="sf-student-id-box" style="background:#fff; border:1.5px dashed #2c0813;">
+            <label for="sf-student-id" style="color:#2c0813; font-weight:700;">🪪 SCAN BABCOCK STUDENT ID CARD (AUTO-FILLS FORM &amp; VERIFIES)</label>
+            <span style="display:block; font-size:0.7rem; color:#6b7280; margin-bottom:0.35rem;">Snap or upload your Babcock ID — we automatically extract your Name, Matric No., Course &amp; Dept and attach it for Mario's verification.</span>
+            <input type="file" id="sf-student-id" accept="image/*" capture="environment" required>
+            <div id="sf-id-scan-status" style="display:none; font-size:0.74rem; font-weight:600; margin-top:0.45rem; padding:0.4rem 0.6rem; border-radius:4px;"></div>
+            <img id="sf-student-id-preview" alt="Student ID Preview" style="display:none; width:100%; max-height:135px; object-fit:contain; margin-top:0.5rem; border-radius:4px; border:1px solid #dfd7c5;">
+          </div>
+
+          <input type="text" id="sf-name" placeholder="Full Name (auto-filled from ID or type)" required>
           <div class="form-row-2" id="sf-academic-row">
             <input type="text" id="sf-course" placeholder="Course (e.g. Business Admin)" required>
             <input type="text" id="sf-dept" placeholder="Department (e.g. BUSAD)" required>
@@ -160,14 +169,6 @@
           <div class="form-row-2">
             <input type="text" id="sf-matric" placeholder="Matric Number (e.g. 23/2807)" required>
             <input type="tel" id="sf-phone" placeholder="WhatsApp Phone" required>
-          </div>
-
-          <!-- Fast Babcock Student ID Card Verification (Replaces Email Verification) -->
-          <div class="receipt-drop" id="sf-student-id-box" style="background:#fff; border:1.5px dashed #2c0813;">
-            <label for="sf-student-id" style="color:#2c0813; font-weight:700;">🪪 BABCOCK STUDENT ID CARD (SNAP OR UPLOAD PHOTO)</label>
-            <span style="display:block; font-size:0.7rem; color:#6b7280; margin-bottom:0.35rem;">Instant campus identity verification — no email verification needed.</span>
-            <input type="file" id="sf-student-id" accept="image/*" capture="environment" required>
-            <img id="sf-student-id-preview" alt="Student ID Preview" style="display:none; width:100%; max-height:130px; object-fit:contain; margin-top:0.5rem; border-radius:4px; border:1px solid #dfd7c5;">
           </div>
 
           <div class="form-row-2">

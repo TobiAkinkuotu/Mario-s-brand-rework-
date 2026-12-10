@@ -405,22 +405,145 @@
     checkRentalDateConflict();
   }
 
-  // Live Preview for Babcock Student ID Card Photo
-  document.getElementById('sf-student-id')?.addEventListener('change', (e) => {
+  // Lazy-load Tesseract.js for On-Device Babcock Student ID OCR
+  let tesseractReady = null;
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (tesseractReady) return tesseractReady;
+    tesseractReady = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.onload = () => resolve(window.Tesseract);
+      s.onerror = () => reject(new Error('OCR library unavailable'));
+      document.head.appendChild(s);
+    });
+    return tesseractReady;
+  }
+
+  function parseBabcockIdText(rawText) {
+    const clean = (rawText || '').replace(/\r/g, '\n');
+    const lines = clean.split('\n').map(l => l.trim()).filter(Boolean);
+    const upper = clean.toUpperCase();
+
+    const isBabcock = upper.includes('BABCOCK') || upper.includes('ILISHAN') || upper.includes('MATRIC');
+    const matricMatch = clean.match(/\b(1[5-9]|2[0-9])\s*\/\s*(\d{3,5})\b/);
+    const matric = matricMatch ? `${matricMatch[1]}/${matricMatch[2]}` : '';
+
+    let course = '';
+    let dept = '';
+    let name = '';
+
+    for (const line of lines) {
+      const mName = line.match(/^(?:FULL\s*)?NAME\s*[:\-]\s*(.+)$/i);
+      if (mName && !name) name = mName[1].replace(/[^A-Za-z\s'-]/g, '').trim();
+
+      const mCourse = line.match(/^(?:COURSE|PROGRAM(?:ME)?|DEGREE)\s*[:\-]\s*(.+)$/i);
+      if (mCourse && !course) course = mCourse[1].replace(/[^A-Za-z\s&'-]/g, '').trim();
+
+      const mDept = line.match(/^(?:DEPT\.?|DEPARTMENT)\s*[:\-]\s*(.+)$/i);
+      if (mDept && !dept) dept = mDept[1].replace(/[^A-Za-z\s&'-]/g, '').trim();
+    }
+
+    // Fallback: detect known Babcock courses/departments anywhere on card
+    const knownCourses = [
+      'Computer Science', 'Software Engineering', 'Information Technology', 'Cyber Security',
+      'Business Administration', 'Accounting', 'Economics', 'Finance', 'Marketing',
+      'Mass Communication', 'Law', 'Medicine', 'Nursing', 'Public Health', 'Biochemistry',
+      'Microbiology', 'Political Science', 'International Law', 'Anatomy', 'Physiology'
+    ];
+    if (!course) {
+      const hit = knownCourses.find(c => upper.includes(c.toUpperCase()));
+      if (hit) course = hit;
+    }
+    if (!dept && course) dept = course;
+
+    // Fallback name: prominent 2-3 word alpha line that isn't a header
+    if (!name) {
+      const ignoreRe = /BABCOCK|UNIVERSITY|STUDENT|IDENTITY|CARD|ILISHAN|REMO|OGUN|MATRIC|DEPT|DEPARTMENT|COURSE|SCHOOL|FACULTY|VALID|EXPIR|SIGN/i;
+      const cand = lines.find(l => /^[A-Za-z][A-Za-z\s'-]{4,40}$/.test(l) && l.split(/\s+/).length >= 2 && l.split(/\s+/).length <= 4 && !ignoreRe.test(l));
+      if (cand) {
+        name = cand.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+      }
+    }
+
+    return { isBabcock, matric, name, course, dept };
+  }
+
+  function highlightAutofilled(el, value) {
+    if (!el || !value) return false;
+    el.value = value;
+    el.style.background = '#f0fdf4';
+    el.style.borderColor = '#16a34a';
+    setTimeout(() => {
+      el.style.background = '';
+      el.style.borderColor = '';
+    }, 2800);
+    return true;
+  }
+
+  // Live Preview + Automatic OCR Scan for Babcock Student ID Card Photo
+  document.getElementById('sf-student-id')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     const preview = document.getElementById('sf-student-id-preview');
+    const statusEl = document.getElementById('sf-id-scan-status');
     if (!preview) return;
     if (!file) {
       preview.style.display = 'none';
       preview.src = '';
+      if (statusEl) statusEl.style.display = 'none';
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      preview.src = ev.target.result;
-      preview.style.display = 'block';
-    };
-    reader.readAsDataURL(file);
+
+    const dataUrl = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => resolve(ev.target.result);
+      reader.readAsDataURL(file);
+    });
+    preview.src = dataUrl;
+    preview.style.display = 'block';
+
+    if (statusEl) {
+      statusEl.style.display = 'block';
+      statusEl.style.background = '#eff6ff';
+      statusEl.style.color = '#1d4ed8';
+      statusEl.textContent = '🔍 Scanning Babcock Student ID Card to auto-fill your details...';
+    }
+
+    try {
+      const Tesseract = await loadTesseract();
+      const result = await Tesseract.recognize(dataUrl, 'eng', {
+        logger: (m) => {
+          if (statusEl && m.status === 'recognizing text' && typeof m.progress === 'number') {
+            statusEl.textContent = `🔍 Scanning Student ID Card... ${Math.round(m.progress * 100)}%`;
+          }
+        }
+      });
+
+      const parsed = parseBabcockIdText(result?.data?.text || '');
+      const filled = [];
+      if (highlightAutofilled(document.getElementById('sf-name'), parsed.name)) filled.push('Name');
+      if (highlightAutofilled(document.getElementById('sf-matric'), parsed.matric)) filled.push('Matric No.');
+      if (highlightAutofilled(document.getElementById('sf-course'), parsed.course)) filled.push('Course');
+      if (highlightAutofilled(document.getElementById('sf-dept'), parsed.dept)) filled.push('Department');
+
+      if (statusEl) {
+        if (filled.length > 0) {
+          statusEl.style.background = '#dcfce7';
+          statusEl.style.color = '#166534';
+          statusEl.textContent = `✓ ${parsed.isBabcock ? 'Babcock ID Verified' : 'ID Scanned'} — Auto-filled: ${filled.join(', ')}. Please review below.`;
+        } else {
+          statusEl.style.background = '#fef3c7';
+          statusEl.style.color = '#92400e';
+          statusEl.textContent = '🪪 ID Photo Attached for Mario\'s verification — please confirm or type your details below.';
+        }
+      }
+    } catch (_) {
+      if (statusEl) {
+        statusEl.style.background = '#fef3c7';
+        statusEl.style.color = '#92400e';
+        statusEl.textContent = '🪪 ID Photo Attached for Mario\'s verification — please fill in your details below.';
+      }
+    }
   });
 
   // Auto-calculate Expected Return Date = Date of Use + 3 Days (Term #1)
