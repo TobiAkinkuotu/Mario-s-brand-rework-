@@ -6,6 +6,7 @@
   let orders = [];
   let catalog = [];
   let currentOrderFilter = 'all';
+  let currentRentalFilter = 'all';
 
   // ==========================================================================
   // API CLIENT (REAL SQLITE BACKEND)
@@ -74,6 +75,7 @@
   const TAB_TITLES = {
     dashboard: 'Dashboard Overview',
     orders: 'Babcock Orders & Receipts',
+    rentals: 'Rentals, Returns & Caution Fees',
     inventory: 'Outfit Stock & Price Tagging',
     uploader: 'Upload New Outfit (Blog Style)',
     whatsapp: 'Meta WhatsApp Cloud API'
@@ -109,6 +111,7 @@
   });
 
   document.getElementById('btn-go-upload')?.addEventListener('click', () => switchTab('uploader'));
+  document.getElementById('qa-rentals')?.addEventListener('click', () => switchTab('rentals'));
   document.getElementById('qa-upload')?.addEventListener('click', () => switchTab('uploader'));
   document.getElementById('qa-stock')?.addEventListener('click', () => switchTab('inventory'));
   document.getElementById('dash-view-all-orders')?.addEventListener('click', () => switchTab('orders'));
@@ -223,6 +226,7 @@
         const idx = orders.findIndex(o => o.id === id);
         if (idx >= 0) orders[idx] = updated;
         renderOrders();
+        refreshWhatsAppLogsQuietly();
       });
     });
 
@@ -232,7 +236,167 @@
         if (order) openReceiptModal(order);
       });
     });
+
+    renderRentals();
   }
+
+  async function refreshWhatsAppLogsQuietly() {
+    try {
+      waLogs = await apiGet('/api/whatsapp/logs');
+      renderWhatsAppPanel();
+    } catch (_) {}
+  }
+
+  function isRentalOverdue(order) {
+    if (order.status === 'Returned' || !order.returnDate) return false;
+    const due = new Date(`${order.returnDate}T23:59:59`);
+    if (Number.isNaN(due.getTime())) return false;
+    return due < new Date();
+  }
+
+  function renderRentals() {
+    const rentals = orders.filter(o => (o.mode || 'rent') !== 'buy');
+    const activeOut = rentals.filter(o => o.status === 'Approved / Dispatched');
+    const pendingPickup = rentals.filter(o => o.status === 'Awaiting Bank Confirmation');
+    const overdue = rentals.filter(isRentalOverdue);
+
+    const cautionHeld = rentals
+      .filter(o => (o.cautionStatus || 'Held') === 'Held')
+      .reduce((sum, o) => sum + Number(o.cautionFeePaid || 0), 0);
+    const cautionRefunded = rentals
+      .filter(o => o.cautionStatus === 'Refunded')
+      .reduce((sum, o) => sum + Number(o.cautionFeePaid || 0), 0);
+
+    const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setEl('rental-active-count', activeOut.length);
+    setEl('rental-overdue-count', overdue.length);
+    setEl('rental-caution-held', formatNaira(cautionHeld));
+    setEl('rental-caution-refunded', formatNaira(cautionRefunded));
+    setEl('badge-active-rentals', activeOut.length + pendingPickup.length);
+
+    const feed = document.getElementById('rentals-feed-container');
+    if (!feed) return;
+
+    let filtered = rentals;
+    if (currentRentalFilter === 'active') filtered = activeOut;
+    else if (currentRentalFilter === 'pending') filtered = pendingPickup;
+    else if (currentRentalFilter === 'overdue') filtered = overdue;
+    else if (currentRentalFilter === 'returned') filtered = rentals.filter(o => o.status === 'Returned');
+
+    if (filtered.length === 0) {
+      feed.innerHTML = `<div class="lb-card" style="grid-column:1/-1; text-align:center; color:#6b7280;">No rentals in this category right now.</div>`;
+      return;
+    }
+
+    feed.innerHTML = filtered.map(order => {
+      const over = isRentalOverdue(order);
+      const statusBadge = over
+        ? `<span class="status-badge" style="background:#fef2f2; color:#991b1b; border:1px solid #fecaca;">⚠️ Overdue Return</span>`
+        : order.status === 'Returned'
+          ? `<span class="status-badge returned">✓ Returned • ${order.cautionStatus || 'Held'}</span>`
+          : order.status === 'Approved / Dispatched'
+            ? `<span class="status-badge dispatched">Out on Rent</span>`
+            : `<span class="status-badge awaiting">Pending Pickup</span>`;
+
+      const refundInfo = order.refundAccountNumber
+        ? `${order.refundBankName} • ${order.refundAccountNumber} (${order.refundAccountName})`
+        : 'Not provided yet';
+
+      const waReminder = encodeURIComponent(
+        over
+          ? `Hello ${order.customerName}, gentle reminder from Mario Collections (Babcock): your rented ${order.outfit} (#${order.id}) was due back on ${order.returnDate}. Please return it promptly so we can inspect and process your caution fee.`
+          : `Hello ${order.customerName}, Mario Collections × Babcock Investment Group here! Reminder for your rental #${order.id} (${order.outfit}): Date of Use ${order.rentDate}, Expected Return ${order.returnDate}. Return within 3 days to receive your ${formatNaira(order.cautionFeePaid || 0)} caution fee refund within 24 hours.`
+      );
+
+      let primaryBtns = '';
+      if (order.status === 'Awaiting Bank Confirmation') {
+        primaryBtns = `<button type="button" class="btn-primary btn-rental-action" data-id="${order.id}" data-action="release">✓ Counter-Sign & Release</button>`;
+      } else if (order.status === 'Approved / Dispatched') {
+        primaryBtns = `
+          <button type="button" class="btn-primary btn-rental-action" data-id="${order.id}" data-action="refund">✓ Returned & Refund Caution</button>
+          <button type="button" class="btn-outline btn-rental-action" data-id="${order.id}" data-action="forfeit" style="color:#991b1b; border-color:#fecaca;">✕ Forfeit Caution</button>
+        `;
+      } else if ((order.cautionStatus || 'Held') === 'Held') {
+        primaryBtns = `<button type="button" class="btn-primary btn-rental-action" data-id="${order.id}" data-action="refund">✓ Refund Caution Fee</button>`;
+      } else {
+        primaryBtns = `<span style="font-size:0.74rem; color:#166534; font-weight:600;">✓ Closed (${order.cautionStatus})</span>`;
+      }
+
+      const academicLine = [order.matricNumber, order.course, order.department].filter(Boolean).join(' • ');
+
+      return `
+        <article class="order-card" style="${over ? 'border-color:#fca5a5;' : ''}">
+          <div class="order-top">
+            <div>
+              <span class="order-id">#${order.id} ${order.managerSigned ? '• ✓ CONTRACT SIGNED' : '• UNSIGNED'}</span>
+              <h3 class="order-customer">${order.customerName}</h3>
+              <span style="font-size:0.74rem; color:#6b7280; display:block;">${academicLine || (order.email || '')} • ${order.phone}</span>
+            </div>
+            ${statusBadge}
+          </div>
+
+          <div class="order-meta-grid">
+            <div class="meta-item">
+              <span>OUTFIT RENTED</span>
+              <strong>${order.outfit}</strong>
+            </div>
+            <div class="meta-item">
+              <span>DATE OF USE ➔ RETURN (+3D)</span>
+              <strong style="${over ? 'color:#991b1b;' : ''}">${order.rentDate} ➔ ${order.returnDate}</strong>
+            </div>
+            <div class="meta-item">
+              <span>BABCOCK HALL &amp; ROOM</span>
+              <strong>${order.hall}, Rm ${order.room}</strong>
+            </div>
+            <div class="meta-item">
+              <span>CAUTION FEE (${order.cautionStatus || 'Held'})</span>
+              <strong>${formatNaira(order.cautionFeePaid || 0)}</strong>
+              <span style="display:block; font-size:0.68rem; color:#6b7280; margin-top:2px;">Refund to: ${refundInfo}</span>
+            </div>
+          </div>
+
+          <div class="order-actions">
+            ${primaryBtns}
+            <button type="button" class="btn-outline btn-rental-contract" data-id="${order.id}">📄 Contract</button>
+            <a href="https://wa.me/${(order.phone || '').replace(/[^0-9]/g, '')}?text=${waReminder}" target="_blank" class="btn-wa">💬 Reminder</a>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    feed.querySelectorAll('.btn-rental-action').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = e.currentTarget.dataset.id;
+        const action = e.currentTarget.dataset.action;
+        let payload = {};
+        if (action === 'release') payload = { status: 'Approved / Dispatched', managerSigned: true };
+        else if (action === 'refund') payload = { status: 'Returned', cautionStatus: 'Refunded' };
+        else if (action === 'forfeit') payload = { status: 'Returned', cautionStatus: 'Forfeited (Late/Damage)' };
+
+        const updated = await apiPatch(`/api/orders/${encodeURIComponent(id)}`, payload);
+        const idx = orders.findIndex(o => o.id === id);
+        if (idx >= 0) orders[idx] = updated;
+        renderOrders();
+        refreshWhatsAppLogsQuietly();
+      });
+    });
+
+    feed.querySelectorAll('.btn-rental-contract').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const order = orders.find(o => o.id === e.currentTarget.dataset.id);
+        if (order) openReceiptModal(order);
+      });
+    });
+  }
+
+  document.querySelectorAll('#rental-filters .f-pill').forEach(pill => {
+    pill.addEventListener('click', () => {
+      document.querySelectorAll('#rental-filters .f-pill').forEach(p => p.classList.remove('is-active'));
+      pill.classList.add('is-active');
+      currentRentalFilter = pill.dataset.rfilter;
+      renderRentals();
+    });
+  });
 
   document.querySelectorAll('#order-filters .f-pill').forEach(pill => {
     pill.addEventListener('click', () => {
@@ -323,6 +487,7 @@
       const idx = orders.findIndex(o => o.id === order.id);
       if (idx >= 0) orders[idx] = updated;
       renderOrders();
+      refreshWhatsAppLogsQuietly();
       openReceiptModal(updated);
     });
 
@@ -334,6 +499,7 @@
       const idx = orders.findIndex(o => o.id === order.id);
       if (idx >= 0) orders[idx] = updated;
       renderOrders();
+      refreshWhatsAppLogsQuietly();
       openReceiptModal(updated);
     });
 
@@ -345,6 +511,7 @@
       const idx = orders.findIndex(o => o.id === order.id);
       if (idx >= 0) orders[idx] = updated;
       renderOrders();
+      refreshWhatsAppLogsQuietly();
       openReceiptModal(updated);
     });
 

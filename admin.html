@@ -68,6 +68,12 @@
           <span class="side-badge" id="badge-pending-orders">0</span>
         </button>
 
+        <button type="button" class="side-link" data-tab="rentals">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span class="link-label">Rentals &amp; Caution</span>
+          <span class="side-badge" id="badge-active-rentals">0</span>
+        </button>
+
         <button type="button" class="side-link" data-tab="inventory">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
           <span class="link-label">Outfit Stock & Prices</span>
@@ -193,6 +199,13 @@
                 <h3>Quick Actions</h3>
               </div>
               <div class="quick-actions-stack">
+                <button type="button" class="quick-action-btn" id="qa-rentals">
+                  <span class="qa-icon">📅</span>
+                  <div>
+                    <strong>Track Rentals &amp; Caution Fees</strong>
+                    <span>Monitor +3 day return dates, overdue items &amp; refunds</span>
+                  </div>
+                </button>
                 <button type="button" class="quick-action-btn" id="qa-upload">
                   <span class="qa-icon">+</span>
                   <div>
@@ -235,6 +248,71 @@
           </div>
 
           <div class="orders-feed" id="orders-feed-container"></div>
+        </section>
+
+        <!-- PANEL 1B: DEDICATED RENTALS, RETURNS & CAUTION FEES -->
+        <section class="tab-panel" id="panel-rentals">
+          <div class="panel-toolbar">
+            <div>
+              <h1 class="page-h1">Rentals, Returns &amp; Caution Fees</h1>
+              <p class="page-sub">Track every Babcock outfit out on rent, +3 day return deadlines, signed contracts, and caution fee refunds.</p>
+            </div>
+            <div class="filter-pills" id="rental-filters">
+              <button type="button" class="f-pill is-active" data-rfilter="all">All Rentals</button>
+              <button type="button" class="f-pill" data-rfilter="active">Active Out</button>
+              <button type="button" class="f-pill" data-rfilter="pending">Pending Pickup</button>
+              <button type="button" class="f-pill" data-rfilter="overdue">Overdue</button>
+              <button type="button" class="f-pill" data-rfilter="returned">Returned</button>
+            </div>
+          </div>
+
+          <div class="lb-stats-grid" style="margin-bottom:1.25rem;">
+            <div class="lb-stat-card">
+              <div class="lb-stat-top">
+                <div class="lb-icon-box blue">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                </div>
+                <span class="lb-trend positive">On Campus</span>
+              </div>
+              <h3 class="lb-stat-val" id="rental-active-count">0</h3>
+              <p class="lb-stat-label">Active Out on Rent</p>
+            </div>
+
+            <div class="lb-stat-card">
+              <div class="lb-stat-top">
+                <div class="lb-icon-box amber">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </div>
+                <span class="lb-trend neutral">Past +3 Days</span>
+              </div>
+              <h3 class="lb-stat-val" id="rental-overdue-count">0</h3>
+              <p class="lb-stat-label">Overdue Returns</p>
+            </div>
+
+            <div class="lb-stat-card">
+              <div class="lb-stat-top">
+                <div class="lb-icon-box burgundy">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+                </div>
+                <span class="lb-trend neutral">Escrow Held</span>
+              </div>
+              <h3 class="lb-stat-val" id="rental-caution-held">₦0</h3>
+              <p class="lb-stat-label">Caution Fees Held</p>
+            </div>
+
+            <div class="lb-stat-card">
+              <div class="lb-stat-top">
+                <div class="lb-icon-box green">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+                <span class="lb-trend positive">Completed</span>
+              </div>
+              <h3 class="lb-stat-val" id="rental-caution-refunded">₦0</h3>
+              <p class="lb-stat-label">Caution Fees Refunded</p>
+            </div>
+          </div>
+
+          <div class="orders-feed" id="rentals-feed-container"></div>
         </section>
 
         <!-- PANEL 2: INVENTORY & STOCK MANAGER -->
