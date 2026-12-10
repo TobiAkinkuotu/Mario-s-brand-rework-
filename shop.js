@@ -231,6 +231,8 @@
     const termsBox = document.getElementById('sf-terms-box');
     const termsCheck = document.getElementById('sf-terms-check');
     const sigBox = document.getElementById('sf-signature-box');
+    const idBox = document.getElementById('sf-student-id-box');
+    const idInput = document.getElementById('sf-student-id');
     const formHead = document.getElementById('sf-form-heading');
 
     if (isRent) {
@@ -238,21 +240,43 @@
       if (refundBox) refundBox.style.display = 'flex';
       if (termsBox) termsBox.style.display = 'block';
       if (sigBox) sigBox.style.display = 'block';
+      if (idBox) idBox.style.display = 'block';
       rentInput.required = true;
       returnInput.required = true;
       if (termsCheck) termsCheck.required = true;
+      if (idInput) idInput.required = true;
       formHead.textContent = 'STEP 2: MARIO COLLECTIONS × BABCOCK INVESTMENT GROUP RENTAL AGREEMENT';
     } else {
       datesRow.style.display = 'none';
       if (refundBox) refundBox.style.display = 'none';
       if (termsBox) termsBox.style.display = 'none';
       if (sigBox) sigBox.style.display = 'none';
+      if (idBox) idBox.style.display = 'none';
       rentInput.required = false;
       returnInput.required = false;
       if (termsCheck) termsCheck.required = false;
+      if (idInput) idInput.required = false;
       formHead.textContent = 'STEP 2: BABCOCK PURCHASE DELIVERY & RECEIPT FORM';
     }
   }
+
+  // Live Preview for Babcock Student ID Card Photo
+  document.getElementById('sf-student-id')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    const preview = document.getElementById('sf-student-id-preview');
+    if (!preview) return;
+    if (!file) {
+      preview.style.display = 'none';
+      preview.src = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      preview.src = ev.target.result;
+      preview.style.display = 'block';
+    };
+    reader.readAsDataURL(file);
+  });
 
   // Auto-calculate Expected Return Date = Date of Use + 3 Days (Term #1)
   document.getElementById('sf-rent-date')?.addEventListener('change', (e) => {
@@ -374,7 +398,7 @@
     const course = document.getElementById('sf-course').value.trim();
     const department = document.getElementById('sf-dept').value.trim();
     const matricNumber = document.getElementById('sf-matric').value.trim();
-    const email = document.getElementById('sf-email').value.trim();
+    const email = document.getElementById('sf-email')?.value.trim() || '';
     const phone = document.getElementById('sf-phone').value.trim();
     const hall = document.getElementById('sf-hall').value;
     const room = document.getElementById('sf-room').value.trim();
@@ -386,25 +410,32 @@
     const refundAccountName = isRent ? (document.getElementById('sf-refund-name')?.value.trim() || '') : '';
     const termsAccepted = isRent ? Boolean(document.getElementById('sf-terms-check')?.checked) : true;
     const customerSignature = (isRent && hasDrawnSig && sigCanvas) ? sigCanvas.toDataURL('image/png') : '';
+    const studentIdFile = document.getElementById('sf-student-id')?.files?.[0];
     const receiptFile = document.getElementById('sf-receipt').files?.[0];
 
-    let receiptUrl = '';
-    if (receiptFile) {
+    async function uploadFileToApi(file) {
+      if (!file) return '';
       const dataUrl = await new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = (ev) => resolve(ev.target.result);
-        reader.readAsDataURL(receiptFile);
+        reader.readAsDataURL(file);
       });
       const upRes = await fetch('/api/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename: receiptFile.name, dataUrl })
+        body: JSON.stringify({ filename: file.name, dataUrl })
       });
       if (upRes.ok) {
         const upJson = await upRes.json();
-        receiptUrl = upJson.url;
+        return upJson.url || '';
       }
+      return '';
     }
+
+    const [studentIdUrl, receiptUrl] = await Promise.all([
+      uploadFileToApi(studentIdFile),
+      uploadFileToApi(receiptFile)
+    ]);
 
     const amountPaid = isRent ? selectedProduct.rentPrice : selectedProduct.buyPrice;
     const cautionFeePaid = isRent ? selectedProduct.deposit : 0;
@@ -424,6 +455,7 @@
         amountPaid, cautionFeePaid, total,
         refundBankName, refundAccountNumber, refundAccountName,
         termsAccepted, customerSignature,
+        studentIdUrl,
         receiptUrl
       })
     });
@@ -457,8 +489,10 @@
     `;
 
     btn.disabled = false;
-    btn.textContent = 'SUBMIT BOOKING & SEND RECEIPT TO MARIO';
+    btn.textContent = 'SIGN AGREEMENT & SUBMIT BOOKING';
     document.getElementById('shop-babcock-form').reset();
+    const idPrev = document.getElementById('sf-student-id-preview');
+    if (idPrev) { idPrev.style.display = 'none'; idPrev.src = ''; }
   });
 
   loadProducts().catch(err => console.error('Shop API load error:', err));

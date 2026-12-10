@@ -181,7 +181,7 @@
         <article class="order-card">
           <div class="order-top">
             <div>
-              <span class="order-id">#${order.id} ${order.managerSigned ? '• ✓ SIGNED' : ''}</span>
+              <span class="order-id">#${order.id} ${order.managerSigned ? '• ✓ SIGNED' : ''} ${order.studentIdUrl ? '• 🪪 ID VERIFIED' : ''}</span>
               <h3 class="order-customer">${order.customerName}</h3>
               <span style="font-size:0.74rem; color:#6b7280; display:block;">${academicLine || (order.email || '')} • ${order.phone}</span>
             </div>
@@ -328,7 +328,7 @@
         <article class="order-card" style="${over ? 'border-color:#fca5a5;' : ''}">
           <div class="order-top">
             <div>
-              <span class="order-id">#${order.id} ${order.managerSigned ? '• ✓ CONTRACT SIGNED' : '• UNSIGNED'}</span>
+              <span class="order-id">#${order.id} ${order.managerSigned ? '• ✓ CONTRACT SIGNED' : '• UNSIGNED'} ${order.studentIdUrl ? '• 🪪 ID ATTACHED' : ''}</span>
               <h3 class="order-customer">${order.customerName}</h3>
               <span style="font-size:0.74rem; color:#6b7280; display:block;">${academicLine || (order.email || '')} • ${order.phone}</span>
             </div>
@@ -413,8 +413,16 @@
     document.getElementById('modal-order-title').textContent = `Official Rental Contract & Receipt • #${order.id}`;
     const body = document.getElementById('modal-receipt-body');
 
+    const studentIdImgHtml = order.studentIdUrl
+      ? `<div><strong style="font-size:0.72rem; color:#2c0813; display:block; margin-bottom:4px;">🪪 BABCOCK STUDENT ID CARD</strong><img src="${order.studentIdUrl}" style="width:100%; max-height:180px; object-fit:contain; border:1px solid #dfd7c5; border-radius:6px; background:#fff;" alt="Babcock Student ID Card"></div>`
+      : '';
+
     const transferImgHtml = order.receiptUrl
-      ? `<div style="margin-bottom:0.85rem;"><strong style="font-size:0.72rem; color:#6b7280; display:block; margin-bottom:4px;">UPLOADED BANK TRANSFER PROOF</strong><img src="${order.receiptUrl}" style="width:100%; max-height:180px; object-fit:contain; border:1px solid #e5e7eb; border-radius:6px;" alt="Uploaded Transfer Receipt"></div>`
+      ? `<div><strong style="font-size:0.72rem; color:#6b7280; display:block; margin-bottom:4px;">UPLOADED BANK TRANSFER PROOF</strong><img src="${order.receiptUrl}" style="width:100%; max-height:180px; object-fit:contain; border:1px solid #e5e7eb; border-radius:6px; background:#fff;" alt="Uploaded Transfer Receipt"></div>`
+      : '';
+
+    const proofsGridHtml = (studentIdImgHtml || transferImgHtml)
+      ? `<div style="display:grid; grid-template-columns:${studentIdImgHtml && transferImgHtml ? '1fr 1fr' : '1fr'}; gap:0.75rem; margin-bottom:0.85rem;">${studentIdImgHtml}${transferImgHtml}</div>`
       : '';
 
     const sigHtml = order.customerSignature
@@ -468,7 +476,7 @@
         </div>
       </div>
 
-      ${transferImgHtml}
+      ${proofsGridHtml}
 
       <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:space-between; align-items:center;">
         <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">

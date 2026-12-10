@@ -448,6 +448,7 @@ def init_db():
             caution_status TEXT NOT NULL DEFAULT 'Held',
             status TEXT NOT NULL DEFAULT 'Awaiting Bank Confirmation',
             receipt_url TEXT NOT NULL DEFAULT '',
+            student_id_url TEXT NOT NULL DEFAULT '',
             bank_ref TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         )
@@ -470,6 +471,7 @@ def init_db():
         ("manager_signed", "INTEGER NOT NULL DEFAULT 0"),
         ("manager_signed_at", "TEXT NOT NULL DEFAULT ''"),
         ("caution_status", "TEXT NOT NULL DEFAULT 'Held'"),
+        ("student_id_url", "TEXT NOT NULL DEFAULT ''"),
     ]
     for col_name, col_def in new_order_cols:
         if col_name not in order_cols:
@@ -587,6 +589,7 @@ def serialize_order(row):
         "cautionStatus": d.get("caution_status", "Held"),
         "status": d["status"],
         "receiptUrl": d.get("receipt_url", ""),
+        "studentIdUrl": d.get("student_id_url", ""),
         "bankRef": d.get("bank_ref", ""),
         "createdAt": d["created_at"],
     }
@@ -955,9 +958,9 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
                     mode, amount_paid, caution_fee_paid, total,
                     refund_bank_name, refund_account_number, refund_account_name,
                     terms_accepted, customer_signature, manager_signed, manager_signed_at,
-                    caution_status, status, receipt_url, bank_ref, created_at
+                    caution_status, status, receipt_url, student_id_url, bank_ref, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 order_id, name, (payload.get("email") or "").strip(), phone,
                 (payload.get("course") or "").strip(),
@@ -984,6 +987,7 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
                 "Held" if (payload.get("mode") or "rent") == "rent" else "N/A",
                 payload.get("status") or "Awaiting Bank Confirmation",
                 payload.get("receiptUrl") or "",
+                payload.get("studentIdUrl") or "",
                 payload.get("bankRef") or "Direct Bank Transfer (Access Bank)",
                 now,
             ))
@@ -1001,7 +1005,8 @@ class MarioAPIHandler(SimpleHTTPRequestHandler):
                 f"Outfit: {order_obj['outfit']}\n"
                 f"Dates: {order_obj['rentDate']} -> Return {order_obj['returnDate']}\n"
                 f"Paid: NGN {order_obj['amountPaid']:,} + Caution Fee NGN {order_obj['cautionFeePaid']:,}\n"
-                f"Open Admin to verify bank transfer & counter-sign."
+                f"Student ID Card: {'Attached' if order_obj.get('studentIdUrl') else 'Not attached'}\n"
+                f"Open Admin to verify Student ID, bank transfer & counter-sign."
             )
             student_msg = (
                 f"Hello {order_obj['customerName']}! We received your Mario Collections x Babcock Investment Group "
