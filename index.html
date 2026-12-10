@@ -196,14 +196,15 @@
 
           <div class="form-row-2" id="sf-dates-row">
             <div>
-              <label class="date-lbl">DATE OF USE (EVENT DATE)</label>
+              <label class="date-lbl" for="sf-rent-date">DATE OF USE (EVENT DATE)</label>
               <input type="date" id="sf-rent-date">
             </div>
             <div>
-              <label class="date-lbl">EXPECTED RETURN (+3 DAYS)</label>
-              <input type="date" id="sf-return-date" readonly style="background:#f5eedf; color:#2c0813; font-weight:600;">
+              <label class="date-lbl" for="sf-return-date">EXPECTED RETURN (+3 DAYS)</label>
+              <input type="date" id="sf-return-date" readonly style="background:#f5eedf; color:#2c0813; font-weight:600; cursor:not-allowed;">
             </div>
           </div>
+          <div id="sf-return-hint" style="display:none; font-size:0.72rem; color:#2c0813; background:#f5eedf; padding:0.35rem 0.6rem; border-radius:3px; font-weight:500;"></div>
           <div id="sf-date-conflict-alert" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:0.6rem 0.75rem; border-radius:3px; font-size:0.76rem; font-weight:600;"></div>
 
           <!-- Student Refund Bank Details (For 24h Caution Fee Refund) -->
@@ -359,6 +360,6 @@
     </div>
   </div>
 
-  <script src="shop.js?v=5"></script>
+  <script src="shop.js?v=6"></script>
 </body>
 </html>

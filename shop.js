@@ -628,16 +628,41 @@
     }
   });
 
-  // Auto-calculate Expected Return Date = Date of Use + 3 Days (Term #1)
-  document.getElementById('sf-rent-date')?.addEventListener('change', (e) => {
-    const val = e.target.value;
-    const retInput = document.getElementById('sf-return-date');
-    if (!val || !retInput) return;
-    const d = new Date(val + 'T00:00:00');
-    d.setDate(d.getDate() + 3);
-    retInput.value = d.toISOString().slice(0, 10);
+  // Auto-calculate Expected Return Date = Date of Use + 3 Days (Timezone-safe local math)
+  function syncExpectedReturnDate() {
+    const rentEl = document.getElementById('sf-rent-date');
+    const retEl = document.getElementById('sf-return-date');
+    const hintEl = document.getElementById('sf-return-hint');
+    if (!rentEl || !retEl) return;
+    const val = rentEl.value;
+    if (!val || !/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+      retEl.value = '';
+      if (hintEl) hintEl.style.display = 'none';
+      return;
+    }
+    const [y, m, day] = val.split('-').map(Number);
+    const due = new Date(y, m - 1, day + 3);
+    const yyyy = due.getFullYear();
+    const mm = String(due.getMonth() + 1).padStart(2, '0');
+    const dd = String(due.getDate()).padStart(2, '0');
+    retEl.value = `${yyyy}-${mm}-${dd}`;
+
+    if (hintEl) {
+      const pretty = due.toLocaleDateString('en-NG', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      hintEl.textContent = `📅 Auto-calculated: Return by ${pretty} (3 days after Date of Use)`;
+      hintEl.style.display = 'block';
+    }
     checkRentalDateConflict();
-  });
+  }
+
+  const rentDateInputEl = document.getElementById('sf-rent-date');
+  if (rentDateInputEl) {
+    const nowLocal = new Date();
+    const minStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+    rentDateInputEl.min = minStr;
+    rentDateInputEl.addEventListener('input', syncExpectedReturnDate);
+    rentDateInputEl.addEventListener('change', syncExpectedReturnDate);
+  }
 
   // Interactive HTML5 Signature Pad (Mouse & Touch)
   const sigCanvas = document.getElementById('sf-sig-canvas');
@@ -812,22 +837,87 @@
         resEl.innerHTML = `<p style="text-align:center; color:#756e64; padding:0.75rem;">No order found matching <strong>${q}</strong>. Double-check your Order ID (e.g. MC-BU-1042) or Matric Number.</p>`;
         return;
       }
-      resEl.innerHTML = data.map(o => `
-        <div style="background:#fff; border:1px solid #dfd7c5; padding:0.85rem; border-radius:4px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem; flex-wrap:wrap; gap:0.35rem;">
-            <strong style="color:#2c0813;">#${o.id} • ${o.outfit}</strong>
-            <span style="font-size:0.7rem; font-weight:700; padding:0.2rem 0.5rem; border-radius:99px; background:${o.status === 'Returned' ? '#dcfce7' : o.status === 'Approved / Dispatched' ? '#dbeafe' : '#fef3c7'}; color:#111827;">${o.status}</span>
-          </div>
-          <div style="font-size:0.76rem; color:#474139; line-height:1.55;">
-            <div><strong>Student:</strong> ${o.customerName} ${o.matricNumber ? `(${o.matricNumber})` : ''} • ${o.hall}, Rm ${o.room}</div>
-            <div><strong>Dates:</strong> ${o.rentDate}${o.mode === 'rent' ? ` ➔ Return by ${o.returnDate}` : ''}</div>
-            <div><strong>Total Logged:</strong> ${formatNaira(o.total)} ${o.mode === 'rent' ? `• Caution Fee: ${formatNaira(o.cautionFeePaid)} (<strong>${o.cautionStatus}</strong>)` : ''}</div>
-            <div style="margin-top:0.3rem;">
-              ${o.managerSigned ? `<span style="color:#166534; font-weight:700;">✓ Counter-Signed by Mario Collections (${o.managerSignedAt || 'Verified'})</span>` : `<span style="color:#92400e;">⏳ Awaiting Mario's Bank Verification & Counter-Signature</span>`}
+      resEl.innerHTML = data.map(o => {
+        const isBuy = o.mode === 'buy';
+        const step = o.status === 'Returned' ? 3 : (o.status === 'Approved / Dispatched' || o.managerSigned) ? 2 : 1;
+
+        const stepNode = (num, label) => {
+          const done = step > num || (step === 3 && num === 3);
+          const active = step === num && step < 3;
+          const bg = done ? '#166534' : active ? '#2c0813' : '#e5ddce';
+          const fg = (done || active) ? '#fff' : '#756e64';
+          return `
+            <div style="flex:1; display:flex; flex-direction:column; align-items:center; text-align:center; gap:0.25rem;">
+              <div style="width:24px; height:24px; border-radius:50%; background:${bg}; color:${fg}; font-size:0.72rem; font-weight:700; display:flex; align-items:center; justify-content:center;">${done ? '✓' : num}</div>
+              <span style="font-size:0.68rem; font-weight:${(done || active) ? '700' : '500'}; color:${(done || active) ? '#2c0813' : '#756e64'};">${label}</span>
             </div>
+          `;
+        };
+
+        const cautionBg = o.cautionStatus === 'Refunded' ? '#dcfce7' : (o.cautionStatus || '').startsWith('Forfeited') ? '#fee2e2' : '#fef3c7';
+        const cautionFg = o.cautionStatus === 'Refunded' ? '#166534' : (o.cautionStatus || '').startsWith('Forfeited') ? '#991b1b' : '#92400e';
+
+        let nextHint = 'Mario is verifying your bank transfer. Check back shortly for counter-signature.';
+        if (step === 2) nextHint = isBuy
+          ? 'Payment verified & counter-signed! Ready for campus delivery or pickup.'
+          : `Verified & counter-signed! Return by ${o.returnDate} to receive your ${formatNaira(o.cautionFeePaid)} caution fee refund within 24hrs.`;
+        if (step === 3) nextHint = o.cautionStatus === 'Refunded'
+          ? `All done! Outfit returned and your ${formatNaira(o.cautionFeePaid)} caution fee has been refunded.`
+          : `Outfit returned. Caution Fee status: ${o.cautionStatus || 'Held (under inspection)'}.`;
+
+        return `
+          <div style="background:#fff; border:1px solid #dfd7c5; border-radius:6px; padding:1rem 1.1rem; box-shadow:0 4px 12px rgba(44,8,19,0.04);">
+            <!-- Primary Hierarchy: Outfit & Order ID -->
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.85rem;">
+              <div>
+                <span style="font-size:0.68rem; font-weight:700; letter-spacing:0.06em; color:#756e64; text-transform:uppercase;">ORDER #${o.id}</span>
+                <h3 style="font-family:var(--font-serif); font-size:1.05rem; color:#2c0813; margin:0.1rem 0 0;">${o.outfit}</h3>
+              </div>
+              <span style="font-size:0.7rem; font-weight:700; padding:0.25rem 0.6rem; border-radius:99px; white-space:nowrap; background:${step === 3 ? '#dcfce7' : step === 2 ? '#dbeafe' : '#fef3c7'}; color:${step === 3 ? '#166534' : step === 2 ? '#1e40af' : '#92400e'};">${o.status}</span>
+            </div>
+
+            <!-- Visual 3-Step Progress Stepper (Instant Comprehension) -->
+            <div style="display:flex; align-items:flex-start; justify-content:space-between; background:#faf5ea; border:1px solid #ebe3d3; border-radius:5px; padding:0.65rem 0.4rem; margin-bottom:0.85rem;">
+              ${stepNode(1, 'Payment Logged')}
+              ${stepNode(2, isBuy ? 'Confirmed' : 'Signed & Out')}
+              ${stepNode(3, isBuy ? 'Delivered' : 'Returned')}
+            </div>
+
+            <!-- Secondary Hierarchy: Only 2 Key Facts at a Glance -->
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.6rem; margin-bottom:0.75rem;">
+              <div style="background:#fafafa; border:1px solid #f0ece3; border-radius:4px; padding:0.55rem 0.7rem;">
+                <span style="display:block; font-size:0.64rem; font-weight:700; color:#756e64; letter-spacing:0.04em;">${isBuy ? 'TOTAL PAID' : 'RENTAL DATES'}</span>
+                <strong style="font-size:0.8rem; color:#2c0813;">${isBuy ? formatNaira(o.total) : `${o.rentDate} → ${o.returnDate}`}</strong>
+              </div>
+              <div style="background:#fafafa; border:1px solid #f0ece3; border-radius:4px; padding:0.55rem 0.7rem;">
+                <span style="display:block; font-size:0.64rem; font-weight:700; color:#756e64; letter-spacing:0.04em;">${isBuy ? 'VERIFICATION' : 'CAUTION FEE'}</span>
+                ${isBuy
+                  ? `<strong style="font-size:0.8rem; color:${o.managerSigned ? '#166534' : '#92400e'};">${o.managerSigned ? '✓ Receipt Signed' : 'Pending Review'}</strong>`
+                  : `<span style="display:inline-block; margin-top:2px; font-size:0.74rem; font-weight:700; padding:0.12rem 0.45rem; border-radius:99px; background:${cautionBg}; color:${cautionFg};">${formatNaira(o.cautionFeePaid)} • ${o.cautionStatus || 'Held'}</span>`
+                }
+              </div>
+            </div>
+
+            <!-- Clear Next-Step Guidance -->
+            <div style="font-size:0.75rem; color:#474139; background:#faf5ea; border-left:3px solid #2c0813; padding:0.45rem 0.65rem; border-radius:2px; margin-bottom:0.6rem;">
+              ${nextHint}
+            </div>
+
+            <!-- Progressive Disclosure: Full Receipt Details -->
+            <details style="font-size:0.75rem; color:#6b7280; border-top:1px solid #f0ece3; padding-top:0.5rem;">
+              <summary style="cursor:pointer; font-weight:600; color:#2c0813; list-style:none;">View full receipt details ▾</summary>
+              <div style="margin-top:0.5rem; display:grid; grid-template-columns:1fr 1fr; gap:0.35rem 0.75rem; color:#374151;">
+                <div><strong>Student:</strong> ${o.customerName}</div>
+                <div><strong>Matric No:</strong> ${o.matricNumber || '—'}</div>
+                <div><strong>Hall &amp; Room:</strong> ${o.hall}, Rm ${o.room}</div>
+                <div><strong>Total Paid:</strong> ${formatNaira(o.total)}</div>
+                <div><strong>Student ID:</strong> ${o.studentIdAttached ? '🪪 Attached' : '—'}</div>
+                <div><strong>Mario Signature:</strong> ${o.managerSigned ? `✓ ${o.managerSignedAt || 'Signed'}` : 'Awaiting'}</div>
+              </div>
+            </details>
           </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     } catch (_) {
       resEl.innerHTML = `<p style="color:#991b1b;">Unable to reach server. Please try again.</p>`;
     }
